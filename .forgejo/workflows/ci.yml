@@ -1,0 +1,26 @@
+# CI : chaque PR (dont celles de Renovate) doit passer ces étapes.
+# Renovate ne fusionne automatiquement une PR mineure ou correctif que si ce job est vert.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: docker
+    timeout-minutes: 25
+    # Même version de Python que le Dockerfile, variante complète (git, curl, gcc).
+    container:
+      image: python:3.11-bookworm
+    steps:
+      # Image Python officielle (pas de Node, donc pas d'actions/checkout) : récupération du commit à la main.
+      - name: Récupération du code
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "http://ci:${{ github.token }}@10.0.0.222:3030/${{ github.repository }}" "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Bibliothèques système de WeasyPrint
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 > /dev/null
+      - run: pip install -q ".[dev]"
+      - run: pytest -q
