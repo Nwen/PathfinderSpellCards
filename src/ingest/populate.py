@@ -10,9 +10,16 @@ from src.ingest.parser_fr import SpellData
 
 log = logging.getLogger(__name__)
 
+# Au-delà de cette part de sorts à retirer, le dump est sans doute incomplet.
+_MAX_REMOVED_SHARE = 0.2
+
 
 def upsert_spells(spells: list[SpellData]) -> tuple[int, int]:
-    """Insère ou met à jour les sorts. Retourne (insérés, mis à jour)."""
+    """Insère ou met à jour les sorts. Retourne (insérés, mis à jour).
+
+    Les corrections (spell_overrides) sont dans leur propre table, rattachées au slug :
+    elles ne sont pas touchées. Un sort personnalisé de même slug n'est pas écrasé.
+    """
     init_db()
 
     now = datetime.now(timezone.utc).isoformat()
@@ -21,8 +28,11 @@ def upsert_spells(spells: list[SpellData]) -> tuple[int, int]:
     with get_conn() as conn:
         for spell in spells:
             existing = conn.execute(
-                "SELECT id FROM spells WHERE slug_fr = ?", (spell.slug_fr,)
+                "SELECT id, is_custom FROM spells WHERE slug_fr = ?", (spell.slug_fr,)
             ).fetchone()
+            if existing and existing["is_custom"]:
+                log.warning("Sort personnalisé conservé, import ignoré : %s", spell.slug_fr)
+                continue
 
             data = (
                 spell.slug_fr,
@@ -77,3 +87,38 @@ def upsert_spells(spells: list[SpellData]) -> tuple[int, int]:
 
     log.info("Upsert terminé : %d insérés, %d mis à jour", inserted, updated)
     return inserted, updated
+
+
+def remove_obsolete_spells(spells: list[SpellData]) -> int:
+    """Retire les sorts importés autrefois et absents du dump complet `spells`.
+
+    Sans cela, les titres mal lus par une ancienne version du parseur restent en base.
+    Sont toujours conservés : les sorts personnalisés et ceux qui portent une correction.
+    Retourne le nombre de sorts retirés.
+    """
+    current = {spell.slug_fr for spell in spells}
+
+    with get_conn() as conn:
+        imported = conn.execute(
+            """
+            SELECT s.slug_fr, o.slug_fr IS NOT NULL AS corrected
+            FROM spells s LEFT JOIN spell_overrides o ON o.slug_fr = s.slug_fr
+            WHERE COALESCE(s.is_custom, 0) = 0
+            """
+        ).fetchall()
+        obsolete = [row for row in imported if row["slug_fr"] not in current]
+
+        if len(obsolete) > _MAX_REMOVED_SHARE * len(imported):
+            log.warning(
+                "%d sorts sur %d absents du dump : nettoyage annulé", len(obsolete), len(imported)
+            )
+            return 0
+
+        for row in obsolete:
+            if row["corrected"]:
+                log.warning("Sort absent du dump mais corrigé, conservé : %s", row["slug_fr"])
+        removable = [(row["slug_fr"],) for row in obsolete if not row["corrected"]]
+        conn.executemany("DELETE FROM spells WHERE slug_fr = ?", removable)
+
+    log.info("Sorts obsolètes retirés : %d", len(removable))
+    return len(removable)
