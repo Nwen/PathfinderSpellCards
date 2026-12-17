@@ -13,7 +13,8 @@ COPY pyproject.toml .
 # Minimal stub so hatchling can resolve the package during dep install
 RUN mkdir -p src && touch src/__init__.py
 
-RUN pip install --no-cache-dir .
+# --prefix : un dossier à part, pour que la copie ci-dessous ne dépende pas de la version de Python
+RUN pip install --no-cache-dir --prefix=/install .
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM python:3.15-slim AS runtime
@@ -39,8 +40,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Copy installed Python packages from builder
-COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
-COPY --from=builder /usr/local/bin /usr/local/bin
+COPY --from=builder /install /usr/local
 
 # Application code (PYTHONPATH=/app makes "src" resolve to /app/src, taking
 # precedence over the stub installed in site-packages)

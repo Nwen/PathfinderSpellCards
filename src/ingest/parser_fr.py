@@ -25,7 +25,7 @@ from typing import Iterator
 log = logging.getLogger(__name__)
 
 # ── Séquence de fin de ligne dans le markup brut ─────────────────────────────
-_EOL = r"(?:\n|<br\s*/?>)"
+_EOL = r"(?:\n|<br\s*/?>|\{br\})"
 
 # ── Patterns de champs ────────────────────────────────────────────────────────
 SCHOOL_RE = re.compile(
@@ -48,48 +48,63 @@ SUBSCHOOL_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Le wiki écrit aussi « ''' Niveau''' », « '''Niveau '''[[… » ou la liste à la ligne suivante.
 LEVEL_RE = re.compile(
-    r"'''Niveau'''\s+(.+?)(?:" + _EOL + r"|$)",
+    r"'''\s*Niveaux?\s*:?\s*'''\s*:?\s*(.+?)(?:'''|" + _EOL + r"|$)",
     re.IGNORECASE,
 )
 
+# Une ou plusieurs classes liées, séparées par « / », suivies de leur niveau :
+# « [[ensorceleur|Ens]]/[[magicien|Mag]] 3 »
+_LEVEL_LINK = r"\[\[[^\[\]]+\]\]"
+_LEVEL_ENTRY_RE = re.compile(rf"({_LEVEL_LINK}(?:\s*/\s*{_LEVEL_LINK})*)\s*(\d+)")
+_LEVEL_CLASS_RE = re.compile(r"\[\[([^\]|#]+)")
+
+# Catégorie de page « Sort magicien 3 » : le même niveau, tenu à part du texte
+_LEVEL_CATEGORY_RE = re.compile(r"^(?:Pathfinder-RPG\.)?Sort (\D+) (\d)$")
+
+# Ancienne forme de lien, à crochets simples : [Pathfinder-RPG.magicien|Mag]
+_SINGLE_BRACKET_LINK_RE = re.compile(
+    r"(?<!\[)\[(Pathfinder-RPG\.[^\[\]|]+(?:\|[^\[\]]*)?)\](?!\])"
+)
+
 CASTING_TIME_RE = re.compile(
-    r"'''Temps d[''’]incantation'''\s+(.+?)(?:" + _EOL + r"|$)",
+    r"'''\s*Temps d[''’]incantation\s*'''\s*(.+?)(?:" + _EOL + r"|$)",
     re.IGNORECASE,
 )
 
 COMPONENTS_RE = re.compile(
-    r"'''Composantes?'''\s+"
+    r"'''\s*Composantes?\s*'''\s*"
     r"(?:\[\[[^\]|]*\|)?([VGMFSvgmfs](?:[,\s/]+[VGMFSvgmfs])*)(?:\]\])?",
     re.IGNORECASE,
 )
 
 RANGE_RE = re.compile(
-    r"'''Portée'''\s+(.+?)(?:" + _EOL + r"|$)",
+    r"'''\s*Portée\s*'''\s*(.+?)(?:" + _EOL + r"|$)",
     re.IGNORECASE,
 )
 
 TARGET_RE = re.compile(
-    r"'''(?:Cibles?|Effet|Zone d[''’]effet|Zone"
+    r"'''\s*(?:Cibles?|Effet|Zone d[''’]effet|Zone"
     r"|Cible ou zone d[''’]effet|Cibles? ou effet"
     r"|Cible et zone d[''’]effet|Cible ou effet"
     r"|Zone d[''’]effet ou cible|Cible, effet ou zone d[''’]effet"
-    r")'''\s+(.+?)(?:" + _EOL + r"|$)",
+    r")\s*'''\s*(.+?)(?:" + _EOL + r"|$)",
     re.IGNORECASE,
 )
 
 DURATION_RE = re.compile(
-    r"'''Dur[ée]e'''\s+(.+?)(?:" + _EOL + r"|$)",
+    r"'''\s*Dur[ée]e\s*'''\s*(.+?)(?:" + _EOL + r"|$)",
     re.IGNORECASE,
 )
 
 SAVING_THROW_RE = re.compile(
-    r"'''Jet de sauvegarde'''\s+(.+?)(?:;|" + _EOL + r"|$)",
+    r"'''\s*Jet de sauvegarde\s*'''\s*(.+?)(?:;|" + _EOL + r"|$)",
     re.IGNORECASE,
 )
 
 SR_RE = re.compile(
-    r"'''(?:R[ée]sistance [àa] la magie|RM)'''\s+(.+?)(?:" + _EOL + r"|$)",
+    r"'''\s*(?:R[ée]sistance [àa] la magie|RM)\s*:?\s*'''\s*(.+?)(?:" + _EOL + r"|$)",
     re.IGNORECASE,
 )
 
@@ -98,9 +113,9 @@ SOURCE_RE = re.compile(r"\{s:([A-Z][A-Za-z0-9]*)\}")
 
 # Dernier champ de métadonnées — pour détecter où commence la description
 _LAST_FIELD_RE = re.compile(
-    r"'''(?:R[ée]sistance [àa] la magie|RM|Jet de sauvegarde"
+    r"'''\s*(?:R[ée]sistance [àa] la magie|RM|Jet de sauvegarde"
     r"|Dur[ée]e|Cibles?|Effet|Zone d[''’]effet|Zone"
-    r"|Port[ée]e|Composantes?|Temps d[''’]incantation|Niveau|[ÉEée]cole)'''",
+    r"|Port[ée]e|Composantes?|Temps d[''’]incantation|Niveaux?|[ÉEée]cole)\s*:?\s*'''",
     re.IGNORECASE,
 )
 
@@ -214,13 +229,14 @@ def parse_dump(xml_path: str) -> list[SpellData]:
             continue
         spells.extend(_parse_raw(title, raw, full_name))
 
+    spells = _keep_most_complete(spells)
     log.info("Sorts parsés : %d", len(spells))
     return spells
 
 
 def _parse_directory(dir_path: "Path") -> list[SpellData]:
     """Itère sur les fichiers XML individuels du répertoire (format dump actuel)."""
-    xml_files = list(dir_path.glob("*.xml"))
+    xml_files = sorted(dir_path.glob("*.xml"))
     total = len(xml_files)
     log.info("Parsing répertoire : %s (%d fichiers)", dir_path, total)
 
@@ -236,21 +252,18 @@ def _parse_directory(dir_path: "Path") -> list[SpellData]:
         root = tree.getroot()
         spells.extend(_parse_page_element(root))
 
+    spells = _keep_most_complete(spells)
     log.info("Sorts parsés : %d (sur %d fichiers)", len(spells), total)
     return spells
 
 
 def _parse_page_element(root: ET.Element) -> list[SpellData]:
-    """Parse un élément <wikiPage> racine et retourne 0 ou 1 SpellData."""
+    """Parse un élément <wikiPage> racine ; retourne 0, 1 ou plusieurs sorts."""
     # Pré-filtre rapide via les catégories : accepte tout ce qui contient le mot "sort"
     # (avec frontière de mot) pour couvrir "Sort", "Sort psychique", "Pathfinder-RPG.Sort…"
-    categories = root.find("categories")
-    if categories is not None:
-        cat_texts = [c.text or "" for c in categories.findall("category")]
-        if cat_texts and not any(
-            re.search(r"\bsort\b", t, re.IGNORECASE) for t in cat_texts
-        ):
-            return []
+    cat_texts = [c.text or "" for c in root.findall("categories/category")]
+    if cat_texts and not any(re.search(r"\bsort\b", t, re.IGNORECASE) for t in cat_texts):
+        return []
 
     title_el = root.find("title")
     title = (title_el.text or "").strip() if title_el is not None else ""
@@ -262,7 +275,10 @@ def _parse_page_element(root: ET.Element) -> list[SpellData]:
         return []
 
     full_name = f"Pathfinder-RPG.{title}"
-    return _parse_raw(title, raw, full_name)
+    spells = _parse_raw(title, raw, full_name)
+    if len(spells) == 1:
+        _complete_levels(spells[0].level_json, cat_texts)
+    return spells
 
 
 # ── Helpers XML ───────────────────────────────────────────────────────────────
@@ -413,29 +429,32 @@ def _parse_levels(raw: str) -> dict[str, int]:
     if not m:
         return {}
 
-    level_line = m.group(1)
     levels: dict[str, int] = {}
-
-    # Pattern 1 : [[class1|x]]/[[class2|y]] N  (ensorceleur/magicien)
-    for cm in re.finditer(
-        r"\[\[([^\]|#]+)(?:\|[^\]]+)?\]\]\s*/\s*\[\[([^\]|#]+)(?:\|[^\]]+)?\]\]\s*(\d+)",
-        level_line,
-    ):
-        for grp in (1, 2):
-            cls = _CLASS_MAP.get(cm.group(grp).strip().lower(), cm.group(grp).strip().lower())
-            levels[cls] = int(cm.group(3))
-
-    # Pattern 2 : [[class|x]] N  (classe unique)
-    for cm in re.finditer(
-        r"\[\[([^\]|#]+)(?:\|[^\]]+)?\]\]\s*(\d+)",
-        level_line,
-    ):
-        cls_raw = cm.group(1).strip().lower()
-        cls = _CLASS_MAP.get(cls_raw, cls_raw)
-        if cls not in levels:  # ne pas écraser ce que pattern 1 a déjà trouvé
-            levels[cls] = int(cm.group(2))
+    for entry in _LEVEL_ENTRY_RE.finditer(m.group(1)):
+        for name in _LEVEL_CLASS_RE.findall(entry.group(1)):
+            cls = _clean_title(name).lower()
+            levels.setdefault(_CLASS_MAP.get(cls, cls), int(entry.group(2)))
 
     return levels
+
+
+def _complete_levels(levels: dict[str, int], categories: list[str]) -> None:
+    """Ajoute à levels les classes que le texte oublie mais que les catégories donnent.
+
+    Le texte fait foi quand les deux diffèrent. L'adepte, classe de PNJ que le texte
+    ne cite jamais, est laissé de côté.
+    """
+    for category in categories:
+        m = _LEVEL_CATEGORY_RE.match(category.strip())
+        if not m:
+            continue
+        name = m.group(1).strip().lower()
+        cls, level = _CLASS_MAP.get(name, name), int(m.group(2))
+        if cls == "adepte" or cls in levels:
+            continue
+        levels[cls] = level
+        if cls == "magicien":  # la catégorie vaut pour « Ens/Mag »
+            levels.setdefault("ensorceleur", level)
 
 
 def _extract(pattern: re.Pattern[str], raw: str) -> str | None:
@@ -522,30 +541,52 @@ def _try_sections(title: str, raw: str, full_name: str | None) -> list[SpellData
 
 
 def _parse_raw(title: str, raw: str, full_name: str | None) -> list[SpellData]:
-    """Parse le contenu brut d'une page ; retourne 0, 1 ou plusieurs sorts."""
-    results = _try_sub_spell_blocks(title, raw, full_name)
-    if results:
-        # Also parse the leading spell that appears before the sub-block/section markers
-        stop = _SUB_SPELL_START.search(raw)
-        if stop:
-            lead_raw = raw[: stop.start()]
-            if _is_spell(lead_raw):
-                try:
-                    lead = _parse_spell(title, lead_raw, full_name)
-                    if lead:
-                        results = [lead] + results
-                except Exception:
-                    pass
-        return results
-    results = _try_sections(title, raw, full_name)
-    if results:
-        return results
+    """Parse le contenu brut d'une page ; retourne 0, 1 ou plusieurs sorts.
+
+    Une page qui a son propre en-tête décrit un seul sort, le sien. Les encadrés
+    (((…))) et les sections ==…== qui suivent y recopient d'autres sorts pour mémoire
+    (sort d'origine, {s:sortssimilaires|…}) : chacun a sa propre page, et les relire ici
+    écraserait ses données. Seules les pages sans en-tête propre regroupent
+    réellement plusieurs sorts.
+    """
+    raw = _SINGLE_BRACKET_LINK_RE.sub(r"[[\1]]", raw)
+    stop = _SUB_SPELL_START.search(raw)
+    own_raw = raw[: stop.start()] if stop else raw
+    if not _is_spell(own_raw):
+        return _try_sub_spell_blocks(title, raw, full_name) or _try_sections(
+            title, raw, full_name
+        )
     try:
-        spell = _parse_spell(title, raw, full_name)
+        spell = _parse_spell(title, own_raw, full_name)
         return [spell] if spell else []
     except Exception as exc:
         log.debug("Erreur parsing '%s' : %s", title, exc)
         return []
+
+
+def _keep_most_complete(spells: list[SpellData]) -> list[SpellData]:
+    """Ne garde qu'un sort par slug, le mieux renseigné.
+
+    Le wiki conserve d'anciennes copies de certaines pages sous le même titre.
+    """
+    best: dict[str, SpellData] = {}
+    for spell in spells:
+        other = best.get(spell.slug_fr)
+        if other is None or _completeness(spell) > _completeness(other):
+            best[spell.slug_fr] = spell
+    return list(best.values())
+
+
+def _completeness(spell: SpellData) -> tuple[int, bool, bool]:
+    fields = (
+        spell.casting_time, spell.components, spell.spell_range, spell.target,
+        spell.duration, spell.saving_throw, spell.spell_resistance,
+    )
+    return (
+        len(spell.level_json) + sum(1 for f in fields if f),
+        bool(spell.descriptors),
+        spell.name_fr[:1].isupper(),
+    )
 
 
 # ── Nettoyage du markup wiki ──────────────────────────────────────────────────
@@ -618,7 +659,7 @@ def _clean_wiki(text: str) -> str:
     if not text:
         return ""
     text = _FAQ_BLOCK.sub("", text)  # doit précéder les autres substitutions
-    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"<br\s*/?>|\{br\}", "\n", text, flags=re.IGNORECASE)
     text = _LINK_WITH_DISPLAY.sub(r"\1", text)
     text = _LINK_PLAIN.sub(r"\1", text)
     text = _BOLD_ITALIC.sub("", text)

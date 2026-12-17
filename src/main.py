@@ -27,18 +27,20 @@ async def _ingest_job() -> None:
     try:
         from src.ingest.download import download_dump, extract_dump
         from src.ingest.parser_fr import parse_dump
-        from src.ingest.populate import upsert_spells
+        from src.ingest.populate import remove_obsolete_spells, upsert_spells
 
         archive = await download_dump(settings.wiki_dump_url, settings.data_dir)
         xml_dir = extract_dump(archive, settings.data_dir)
         spells = parse_dump(str(xml_dir))
         inserted, updated = upsert_spells(spells)
+        removed = remove_obsolete_spells(spells)
         archive.unlink(missing_ok=True)
         log.info(
             "ingest.done",
             spells_total=len(spells),
             inserted=inserted,
             updated=updated,
+            removed=removed,
         )
     except Exception as exc:
         log.error("ingest.error", error=str(exc))

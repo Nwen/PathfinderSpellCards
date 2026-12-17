@@ -73,10 +73,11 @@ async def main(data_dir: Path, no_download: bool, no_db: bool) -> int:
     # 3. Peuple la DB (sauf si --no-db)
     inserted = updated = 0
     if not no_db:
-        from src.ingest.populate import upsert_spells
+        from src.ingest.populate import remove_obsolete_spells, upsert_spells
         print("Alimentation de la base SQLite …")
         inserted, updated = upsert_spells(all_spells)
-        print(f"DB : {inserted} insérés, {updated} mis à jour")
+        removed = remove_obsolete_spells(all_spells)
+        print(f"DB : {inserted} insérés, {updated} mis à jour, {removed} obsolètes retirés")
 
     # 4. Vérifie les sorts canoniques
     found: dict[str, dict] = {}

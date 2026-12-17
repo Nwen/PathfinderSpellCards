@@ -49,7 +49,7 @@ async def _run_ingest(download: bool) -> None:
 
     try:
         from src.ingest.parser_fr import parse_dump
-        from src.ingest.populate import upsert_spells
+        from src.ingest.populate import remove_obsolete_spells, upsert_spells
 
         xml_dir = _xml_dir()
 
@@ -72,7 +72,8 @@ async def _run_ingest(download: bool) -> None:
 
         inserted, updated = await asyncio.to_thread(upsert_spells, spells)
         _state.update(inserted=inserted, updated=updated)
-        emit(f"Terminé : {inserted} insérés, {updated} mis à jour.")
+        removed = await asyncio.to_thread(remove_obsolete_spells, spells)
+        emit(f"Terminé : {inserted} insérés, {updated} mis à jour, {removed} obsolètes retirés.")
 
     except Exception as exc:
         msg = f"Erreur : {exc}"

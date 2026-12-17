@@ -173,6 +173,43 @@ Soins légers soigne 1d8+1/niveau.
 Soins modérés soigne 2d8+1/niveau.
 """
 
+# Page d'un sort dérivé, telle que le wiki l'écrit : son en-tête, puis le rappel du sort
+# d'origine en encadré (balisage relevé sur « Immobilisation de monstre de groupe »).
+HOLD_MONSTER_HEADER = """\
+'''École''' [[Enchantement]] ([[coercition]]) ; '''Niveau''' [[Barde|Bard]] 4, [[Ensorceleur|Ens]]/[[Magicien|Mag]] 5
+'''Portée''' moyenne
+'''Cible''' 1 créature vivante
+<hr>
+Ce sort fonctionne comme ''[[immobilisation de personne]]''."""
+
+MASS_HOLD_MONSTER_RAW = f"""\
+'''École''' [[Enchantement]] ([[coercition]]) ; '''Niveau''' [[Ensorceleur|Ens]]/[[Magicien|Mag]] 9
+'''Portée''' moyenne
+'''Cible''' plusieurs créatures
+<hr>
+Ce sort fonctionne comme ''[[immobilisation de monstre]]'' mais affecte un groupe.
+
+(((
+==Immobilisation de monstre==
+{HOLD_MONSTER_HEADER}
+)))
+"""
+
+# Page d'un sort d'origine : elle liste ses dérivés dans un encadré {{s:sortssimilaires|…}}.
+HOLD_MONSTER_RAW = f"""\
+{HOLD_MONSTER_HEADER}
+
+((({{s:sortssimilaires|immobilisation de monstre}}
+==[[Immobilisation de monstre de groupe]]==
+'''École''' [[Enchantement]] ; '''Niveau''' [[Ensorceleur|Ens]]/[[Magicien|Mag]] 9
+'''Cible''' plusieurs créatures
+
+==[[Immobilisation de monstre (partagé)]]==
+'''École''' [[Enchantement]] ; '''Niveau''' [[Ensorceleur|Ens]]/[[Magicien|Mag]] 6
+'''Cible''' créatures touchées
+)))
+"""
+
 # ── Helpers XML pour tests de parse_dump ─────────────────────────────────────
 
 def _make_xml(pages: list[tuple[str, str, str]]) -> str:
@@ -287,6 +324,31 @@ class TestParseLevels:
     def test_no_level_line(self):
         levels = _parse_levels(NON_SPELL_RAW)
         assert levels == {}
+
+    @pytest.mark.parametrize("line", [
+        "'''École''' [[Divination]]\xa0;''' Niveau''' [[ensorceleur|Ens]]/[[magicien|Mag]] 2<br/>",
+        "'''École''' [[Divination]] ; '''Niveau '''[[ensorceleur|Ens]]/[[magicien|Mag]] 2",
+        "'''École''' [[Divination]] ; '''Niveau''' \n[[ensorceleur|Ens]]/[[magicien|Mag]] 2",
+        "'''Niveau :''' [[Pathfinder-RPG.ensorceleur|Ens]] / [[Pathfinder-RPG.magicien|Mag]] 2",
+    ])
+    def test_label_variants(self, line):
+        assert _parse_levels(line) == {"ensorceleur": 2, "magicien": 2}
+
+    def test_single_bracket_links(self):
+        # Relevé sur « Compression » et « Poumons d'aboleth »
+        raw = (
+            "'''École''' [Pathfinder-RPG.transmutation|transmutation]<br/>\n"
+            "'''Niveau''' [Pathfinder-RPG.alchimiste|Alch] 2, "
+            "[Pathfinder-RPG.ensorceleur|Ens]/[Pathfinder-RPG.magicien|Mag] 3<br/>\n"
+            "'''Temps d'incantation''' 1 [Pathfinder-RPG.action simple|action simple]<br/>\n"
+        )
+        (spell,) = _parse_xml_string(_make_xml([("Compression", "", raw)]))
+        assert spell.level_json == {"alchimiste": 2, "ensorceleur": 3, "magicien": 3}
+        assert spell.casting_time == "1 action simple"
+
+    def test_other_fields_on_the_same_line_are_not_levels(self):
+        line = "'''Niveau''' [[barde]] 3 ; '''Durée''' [[round]] 1"
+        assert _parse_levels(line) == {"barde": 3}
 
 
 # ── Tests : nettoyage wiki ────────────────────────────────────────────────────
@@ -429,6 +491,17 @@ class TestCategoryFilter:
         page = self._page("Pathfinder-RPG.Boule de feu", FIREBALL_RAW)
         assert len(_parse_page_element(page)) == 1
 
+    def test_levels_completed_from_categories(self):
+        # Relevé sur « Terrible remord » : le texte oublie des classes
+        raw = "'''École''' [[Enchantement]] ; '''Niveau''' [[barde]] 3"
+        page = self._page("Terrible remord", raw, [
+            "Pathfinder-RPG.Sort", "Pathfinder-RPG.Sort barde 2", "Pathfinder-RPG.Sort magicien 4",
+            "Pathfinder-RPG.Sort adepte 3",
+        ])
+        (spell,) = _parse_page_element(page)
+        # Le texte fait foi (barde 3), « magicien » vaut pour Ens/Mag, l'adepte est ignoré
+        assert spell.level_json == {"barde": 3, "magicien": 4, "ensorceleur": 4}
+
 
 # ── Tests : classes Occult Adventures ────────────────────────────────────────
 
@@ -554,3 +627,48 @@ class TestMultiSpellPage:
         ])
         spells = _parse_xml_string(xml)
         assert len(spells) == 1
+
+
+# ── Tests : encadrés de rappel sur la page d'un autre sort ───────────────────
+
+class TestReminderBlocks:
+    """Un encadré qui recopie un autre sort ne doit créer ni écraser aucun sort."""
+
+    HOLD = ("Immobilisation de monstre", "", HOLD_MONSTER_RAW)
+    MASS = ("Immobilisation de monstre de groupe", "", MASS_HOLD_MONSTER_RAW)
+
+    @pytest.mark.parametrize("pages", [[HOLD, MASS], [MASS, HOLD]])
+    def test_each_page_yields_its_own_spell(self, pages):
+        spells = {s.name_fr: s for s in _parse_xml_string(_make_xml(pages))}
+        assert set(spells) == {
+            "Immobilisation de monstre", "Immobilisation de monstre de groupe"
+        }
+        assert spells["Immobilisation de monstre"].level_json == {
+            "barde": 4, "ensorceleur": 5, "magicien": 5,
+        }
+        assert spells["Immobilisation de monstre de groupe"].level_json == {
+            "ensorceleur": 9, "magicien": 9,
+        }
+
+    def test_fields_and_description_come_from_the_page_itself(self):
+        (spell,) = _parse_xml_string(_make_xml([self.MASS]))
+        assert spell.target == "plusieurs créatures"
+        assert "affecte un groupe" in spell.description_fr
+        assert ")))" not in spell.description_fr
+
+    def test_no_template_call_in_names(self):
+        spells = _parse_xml_string(_make_xml([self.HOLD, self.MASS]))
+        assert not [s.name_fr for s in spells if "{s:" in s.name_fr or "[[" in s.name_fr]
+
+
+class TestDuplicatePages:
+    OLD = "'''École''' [[Abjuration]] ; '''Niveau''' [[magicien|Mag]] 1\n'''Durée''' 1 minute"
+    FULL = (
+        "'''École''' [[Abjuration]] ; '''Niveau''' [[magicien|Mag]] 1, [[magus]] 1, [[Sanguin|San]] 1\n"
+        "'''Durée''' 1 minute"
+    )
+
+    @pytest.mark.parametrize("raws", [(OLD, FULL), (FULL, OLD)])
+    def test_most_complete_copy_wins(self, raws):
+        (spell,) = _parse_xml_string(_make_xml([("Bouclier", "", raw) for raw in raws]))
+        assert set(spell.level_json) == {"magicien", "magus", "sanguin"}
