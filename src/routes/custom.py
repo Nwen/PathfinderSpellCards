@@ -55,7 +55,7 @@ def _form_ctx(spell, action: str, error: str = "") -> dict:
 @router.get("/spells/new", response_class=HTMLResponse)
 def new_spell_form(request: Request):
     return _templates.TemplateResponse(
-        request, "custom/spell_form.html.j2", _form_ctx(None, "/spells/new")
+        request, "custom/spell_form.html.j2", _form_ctx({}, "/spells/new")
     )
 
 
