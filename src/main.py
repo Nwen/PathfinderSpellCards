@@ -1,9 +1,10 @@
 """FastAPI application — point d'entrée principal."""
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -86,6 +87,20 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def refuse_other_sites(request: Request, call_next):
+    """Sans mot de passe, une page web ouverte sur le LAN pourrait écrire à la place de la personne."""
+    origin = request.headers.get("origin")  # absent hors navigateur (curl, scripts)
+    if (
+        request.method not in ("GET", "HEAD", "OPTIONS")
+        and origin
+        and urlsplit(origin).netloc != request.headers.get("host")
+    ):
+        return JSONResponse(status_code=403, content={"error": "Requête venue d'un autre site"})
+    return await call_next(request)
+
 
 app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 app.include_router(admin_router)
