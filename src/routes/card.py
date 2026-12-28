@@ -60,11 +60,12 @@ def _prepare_spell(row) -> dict:
     return spell
 
 
-def _render_card_html(spell: dict, theme: str = "sobre") -> str:
+def _render_card_html(spell: dict, theme: str = "sobre", cut: bool = False) -> str:
     return _templates.env.get_template("card/card.html.j2").render(
         spell=spell,
         desc_font_size=_description_font_pt(spell.get("description_fr", "")),
         theme=theme,
+        cut=cut,
     )
 
 
@@ -72,9 +73,10 @@ def _render_card_html(spell: dict, theme: str = "sobre") -> str:
 _PDF_HOSTS = frozenset({"fonts.googleapis.com", "fonts.gstatic.com"})
 
 
-def _html_to_pdf(html: str) -> bytes:
+def _layout(html: str, css: str = ""):
+    """Document WeasyPrint mis en page, avec `css` en plus de la feuille du gabarit."""
     try:
-        from weasyprint import HTML
+        from weasyprint import CSS, HTML
         from weasyprint.urls import URLFetcher
     except (ImportError, OSError) as exc:
         raise RuntimeError(
@@ -92,7 +94,25 @@ def _html_to_pdf(html: str) -> bytes:
                 raise ValueError(f"Ressource refusée dans un PDF : {url[:200]}")
             return super().fetch(url, headers)
 
-    return HTML(string=html, url_fetcher=FontsOnly(allow_redirects=False)).write_pdf()
+    source = HTML(string=html, url_fetcher=FontsOnly(allow_redirects=False))
+    return source.render(stylesheets=[CSS(string=css)] if css else None)
+
+
+def _html_to_pdf(html: str) -> bytes:
+    return _layout(html).write_pdf()
+
+
+def _cut_cards(pages) -> set[int]:
+    """Rangs des cartes dont la fin du texte manque, ou tombe sous le haut du pied de page."""
+    cut = set()
+    for page in pages:
+        top = {name: box[1] for name, box in page.anchors.items()}
+        for card in (name.removeprefix("carte-") for name in top if name.startswith("carte-")):
+            end, foot = top.get(f"fin-{card}"), top.get(f"pied-{card}")
+            # Deux pixels de marge : sous la dernière ligne, il n'y a que l'interligne et les jambages.
+            if end is None or foot is None or end > foot + 2:
+                cut.add(int(card))
+    return cut
 
 
 @router.get("/spells/{slug}/card.html", include_in_schema=False)
@@ -115,9 +135,12 @@ def spell_card_pdf(slug: str, theme: str = Query("sobre")):
     if spell is None:
         return Response(status_code=404, content=b"Sort introuvable")
 
-    html = _render_card_html(_prepare_spell(spell), theme=_validate_theme(theme))
+    prepared, valid_theme = _prepare_spell(spell), _validate_theme(theme)
     try:
-        pdf = _html_to_pdf(html)
+        document = _layout(_render_card_html(prepared, valid_theme))
+        if _cut_cards(document.pages):
+            document = _layout(_render_card_html(prepared, valid_theme, cut=True))
+        pdf = document.write_pdf()
     except RuntimeError as exc:
         return JSONResponse(
             status_code=503,

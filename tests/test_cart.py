@@ -147,7 +147,7 @@ class TestSheetLimits:
 
         running, most = 0, 0
 
-        def slow_pdf(html):
+        def slow_pdf(spells, theme):
             nonlocal running, most
             running += 1
             most = max(most, running)
@@ -155,7 +155,7 @@ class TestSheetLimits:
             running -= 1
             return b"%PDF"
 
-        monkeypatch.setattr(cart_mod, "_html_to_pdf", slow_pdf)
+        monkeypatch.setattr(cart_mod, "_sheet_pdf", slow_pdf)
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
             sheets = [asyncio.create_task(c.get("/sheet.pdf?slugs=souhait")) for _ in range(3)]

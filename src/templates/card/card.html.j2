@@ -157,6 +157,20 @@ html, body {
 .description .wiki-table td, .description .wiki-table th { border: 0.2pt solid var(--border); padding: 0.3mm 0.8mm; vertical-align: top; }
 .description .wiki-table th { font-weight: bold; background: rgba(0,0,0,0.06); }
 
+/* ── Carte trop pleine : voir _cut_cards (src/routes/card.py) ─ */
+/* Le bas est posé sur le texte, et placé avant lui : après un texte trop long, WeasyPrint le perd. */
+.cut { position: relative; }
+.cut .description { flex: none; }
+.cut .bottom { position: absolute; left: 0; right: 0; bottom: -0.4mm; z-index: 1; padding-bottom: 0.4mm; background: var(--card-bg); }
+
+.suite {
+  padding: 0.4mm 2mm 0.5mm;
+  font-size: 5pt;
+  font-weight: 600;
+  text-align: right;
+  color: var(--meta-label);
+}
+
 /* ── Pied de page OGL ────────────────────────────────────── */
 .footer {
   flex-shrink: 0;
@@ -170,8 +184,14 @@ html, body {
 </style>
 </head>
 <body>
+{% set footer %}
+<div class="footer" id="pied-0">
+  Pathfinder RPG &copy; Paizo Publishing, LLC &bull;
+  données CC-BY-SA <em>pathfinder-fr.org</em>
+</div>
+{% endset %}
 
-<div class="card">
+<div class="card{% if cut %} cut{% endif %}" id="carte-0">
   <div class="color-bar"></div>
 
   <div class="header-full">
@@ -205,14 +225,15 @@ html, body {
     {% endfor %}
   </div>
 
+  {% if cut %}
+  <div class="bottom"><div class="suite">… suite sur la fiche</div>{{ footer }}</div>
+  {% endif %}
   <div class="description" style="font-size: {{ desc_font_size }};">
     {{ spell['description_fr'] | replace('\n\n', '<br><br>') | replace('\n', ' ') | safe }}
+    <div id="fin-0"></div>
   </div>
 
-  <div class="footer">
-    Pathfinder RPG &copy; Paizo Publishing, LLC &bull;
-    données CC-BY-SA <em>pathfinder-fr.org</em>
-  </div>
+  {% if not cut %}{{ footer }}{% endif %}
 </div>
 
 </body>
