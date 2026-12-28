@@ -9,11 +9,13 @@ import html as _html_stdlib
 import json
 import re as _re
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import BeforeValidator, Field
 
 from src import db
 
@@ -21,6 +23,7 @@ router = APIRouter()
 
 _TEMPLATES_DIR = Path(__file__).parent.parent / "templates"
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+templates.env.autoescape = True  # par défaut, Starlette n'échappe pas les « .html.j2 »
 
 _TABLE_SPLIT_RE = _re.compile(r"(<table[\s\S]*?</table>)", _re.IGNORECASE)
 
@@ -69,28 +72,17 @@ def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-@router.get("/", response_class=HTMLResponse)
-def index(request: Request):
-    return templates.TemplateResponse(
-        request,
-        "browse/list.html.j2",
-        _ctx(
-            spells=[],
-            total=0,
-            page=1,
-            per_page=24,
-            pages=1,
-            filters={"classe": "", "level": "", "school": "", "q": ""},
-            db_empty=db.spell_count() == 0,
-        ),
-    )
+@router.get("/", include_in_schema=False)
+def index():
+    return RedirectResponse("/spells")
 
 
 @router.get("/spells", response_class=HTMLResponse)
 def spell_list(
     request: Request,
     classe: str | None = Query(None),
-    level: int | None = Query(None, ge=0, le=9),
+    # Le formulaire envoie « level= » quand aucun niveau n'est choisi
+    level: Annotated[Annotated[int, Field(ge=0, le=9)] | None, BeforeValidator(lambda v: v or None)] = None,
     school: str | None = Query(None),
     q: str | None = Query(None),
     page: int = Query(1, ge=1),

@@ -14,6 +14,7 @@ router = APIRouter()
 
 _TEMPLATES_DIR = Path(__file__).parent.parent / "templates"
 _templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+_templates.env.autoescape = True  # par défaut, Starlette n'échappe pas les « .html.j2 »
 _templates.env.filters["school_color"] = lambda s: db.SCHOOL_COLORS.get(s, "#888")
 
 
