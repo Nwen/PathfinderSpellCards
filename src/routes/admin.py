@@ -60,7 +60,6 @@ async def _run_ingest(download: bool) -> None:
             archive = await download_dump(settings.wiki_dump_url, settings.data_dir)
             emit(f"Archive téléchargée ({archive.stat().st_size // 1_048_576} Mo). Extraction…")
             xml_dir = await asyncio.to_thread(extract_dump, archive, settings.data_dir)
-            archive.unlink(missing_ok=True)
             emit(f"Extraction terminée : {xml_dir}")
         else:
             count = sum(1 for _ in xml_dir.glob("*.xml"))

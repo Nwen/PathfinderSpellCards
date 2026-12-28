@@ -10,9 +10,9 @@ log = logging.getLogger(__name__)
 
 
 async def download_dump(url: str, dest_dir: Path) -> Path:
-    """Télécharge le dump .7z depuis pathfinder-fr.org."""
+    """Télécharge le dump .7z à côté de la dernière archive, que `extract_dump` remplacera."""
     dest_dir.mkdir(parents=True, exist_ok=True)
-    archive_path = dest_dir / "wikixml.7z"
+    archive_path = dest_dir / "wikixml.nouveau.7z"
 
     log.info("Téléchargement depuis %s …", url)
     async with httpx.AsyncClient(timeout=600.0, follow_redirects=True) as client:
@@ -40,7 +40,11 @@ async def download_dump(url: str, dest_dir: Path) -> Path:
 
 
 def extract_dump(archive_path: Path, dest_dir: Path) -> Path:
-    """Extrait l'archive .7z et retourne le répertoire contenant les fichiers XML."""
+    """Extrait l'archive .7z et retourne le répertoire contenant les fichiers XML.
+
+    Une fois extraite, l'archive devient `wikixml.7z`. Elle y reste : le site ne la publie plus
+    toujours, c'est alors la seule copie du wiki.
+    """
     import py7zr  # import tardif — non requis au runtime si on ne décompresse pas
 
     log.info("Extraction de %s …", archive_path)
@@ -63,5 +67,6 @@ def extract_dump(archive_path: Path, dest_dir: Path) -> Path:
     count = sum(1 for _ in xml_dir.glob("*.xml"))
     if count == 0:
         raise FileNotFoundError(f"Aucun fichier XML trouvé dans {xml_dir}.")
+    archive_path.replace(dest_dir / "wikixml.7z")
     log.info("Extrait : %s (%d fichiers XML)", xml_dir, count)
     return xml_dir

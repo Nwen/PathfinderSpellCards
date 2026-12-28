@@ -1,6 +1,7 @@
 """Routes panier : page /cart et planche A4 /sheet.{html,pdf}."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -20,6 +21,11 @@ _templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 _templates.env.filters["school_color"] = lambda s: db.SCHOOL_COLORS.get(s, "#888")
 _templates.env.filters["format_levels"] = db.format_levels
 _templates.env.filters["format_level_compact"] = db.format_level_compact
+
+MAX_SPELLS = 90  # dix feuilles
+_templates.env.globals["MAX_SPELLS"] = MAX_SPELLS
+_TOO_MANY = f"{MAX_SPELLS} sorts au plus par planche : fais-en plusieurs."
+_one_sheet_at_a_time = asyncio.Lock()  # une planche occupe un cœur entier
 
 
 def _prepare_spell(row) -> dict:
@@ -56,6 +62,8 @@ def spell_sheet_html(slugs: str = Query(default=""), theme: str = Query("sobre")
     slug_list = _slugs_from_param(slugs)
     if not slug_list:
         return Response(status_code=400, content="Aucun sort sélectionné".encode())
+    if len(slug_list) > MAX_SPELLS:
+        return Response(status_code=400, content=_TOO_MANY.encode())
     spells = [
         _prepare_spell(row)
         for slug in slug_list
@@ -72,10 +80,12 @@ def spell_sheet_html(slugs: str = Query(default=""), theme: str = Query("sobre")
 
 
 @router.get("/sheet.pdf")
-def spell_sheet_pdf(slugs: str = Query(default=""), theme: str = Query("sobre")):
+async def spell_sheet_pdf(slugs: str = Query(default=""), theme: str = Query("sobre")):
     slug_list = _slugs_from_param(slugs)
     if not slug_list:
         return JSONResponse(status_code=400, content={"error": "Aucun sort sélectionné"})
+    if len(slug_list) > MAX_SPELLS:
+        return JSONResponse(status_code=400, content={"error": _TOO_MANY})
     spells = [
         _prepare_spell(row)
         for slug in slug_list
@@ -86,7 +96,8 @@ def spell_sheet_pdf(slugs: str = Query(default=""), theme: str = Query("sobre"))
     validated = _validate_theme(theme)
     html = _render_sheet_html(spells, theme=validated)
     try:
-        pdf = _html_to_pdf(html)
+        async with _one_sheet_at_a_time:
+            pdf = await asyncio.to_thread(_html_to_pdf, html)
     except RuntimeError as exc:
         return JSONResponse(
             status_code=503,

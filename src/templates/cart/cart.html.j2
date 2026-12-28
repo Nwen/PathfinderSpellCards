@@ -82,7 +82,8 @@ document.addEventListener('DOMContentLoaded', function () {
     $('cart-actions').classList.toggle('hidden', items.length === 0);
     if (!items.length) return;
 
-    $('cart-count-label').textContent = plural(items.length, 'sort') + ' sur ' + plural(sheets.length, 'feuille');
+    $('cart-count-label').textContent = plural(items.length, 'sort') + ' sur ' + plural(sheets.length, 'feuille') +
+      (items.length > {{ MAX_SPELLS }} ? ' : {{ MAX_SPELLS }} sorts au plus par planche' : '');
     renderSheets();
 
     listEl.innerHTML = sheets.map(function (sheet, s) {
