@@ -1,6 +1,9 @@
 """Tests des routes /cart, /sheet.html et /sheet.pdf (itération 5)."""
 from __future__ import annotations
 
+import asyncio
+import time
+
 import pytest
 
 # Réutilise le marker WeasyPrint défini dans test_card
@@ -121,3 +124,44 @@ class TestSheetPDF:
         r = populated_client.get("/sheet.pdf?slugs=boule-de-feu")
         cd = r.headers.get("content-disposition", "")
         assert "inline" in cd and "planche.pdf" in cd
+
+
+# ── Limites ───────────────────────────────────────────────────────────────────
+
+class TestSheetLimits:
+    @pytest.mark.parametrize("ext", ["html", "pdf"])
+    def test_more_than_90_spells_refused(self, populated_client, ext):
+        r = populated_client.get(f"/sheet.{ext}?slugs=" + ",".join(["souhait"] * 91))
+        assert r.status_code == 400
+        assert "90 sorts au plus" in r.text
+
+    def test_90_spells_accepted(self, populated_client):
+        r = populated_client.get("/sheet.html?slugs=" + ",".join(["souhait"] * 90))
+        assert r.status_code == 200
+
+    async def test_one_pdf_at_a_time_and_site_still_answers(self, populated_db, monkeypatch):
+        """Deux planches demandées ensemble passent l'une après l'autre, sans bloquer le site."""
+        import httpx
+        import src.routes.cart as cart_mod
+        from src.main import app
+
+        running, most = 0, 0
+
+        def slow_pdf(html):
+            nonlocal running, most
+            running += 1
+            most = max(most, running)
+            time.sleep(0.4)
+            running -= 1
+            return b"%PDF"
+
+        monkeypatch.setattr(cart_mod, "_html_to_pdf", slow_pdf)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            sheets = [asyncio.create_task(c.get("/sheet.pdf?slugs=souhait")) for _ in range(3)]
+            await asyncio.sleep(0.1)
+            start = time.monotonic()
+            assert (await c.get("/health")).status_code == 200
+            assert time.monotonic() - start < 0.3
+            assert [r.status_code for r in await asyncio.gather(*sheets)] == [200] * 3
+        assert most == 1

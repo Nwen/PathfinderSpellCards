@@ -118,7 +118,7 @@ Il est extrait dans `data/Out/Pathfinder-RPG/` (12 000+ fichiers XML).
 | `GET /spells/{slug}/card.pdf?theme=sobre` | Carte PDF 63×88mm |
 | `GET /spells/{slug}/card.html` | Aperçu HTML de la carte (debug) |
 | `GET /cart` | Panier (localStorage) |
-| `GET /sheet.pdf?slugs=a,b,c&theme=parchemin` | Planche A4 9 cartes en PDF |
+| `GET /sheet.pdf?slugs=a,b,c&theme=parchemin` | Planche A4 9 cartes en PDF (90 sorts au plus) |
 | `GET /sheet.html?slugs=a,b,c` | Aperçu HTML de la planche (debug) |
 | `GET /health` | JSON statut + nombre de sorts indexés + date dernier import |
 

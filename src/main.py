@@ -35,7 +35,6 @@ async def _ingest_job() -> None:
         spells = parse_dump(str(xml_dir))
         inserted, updated = upsert_spells(spells)
         removed = remove_obsolete_spells(spells)
-        archive.unlink(missing_ok=True)
         log.info(
             "ingest.done",
             spells_total=len(spells),
