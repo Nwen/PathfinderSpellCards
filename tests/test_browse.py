@@ -35,6 +35,16 @@ class TestSpellList:
         assert resp.status_code == 200
         assert "Boule de feu" in resp.text
 
+    def test_home_leads_to_the_list(self, populated_client):
+        resp = populated_client.get("/")
+        assert resp.status_code == 200
+        assert "Boule de feu" in resp.text
+
+    def test_search_text_is_escaped(self, populated_client):
+        resp = populated_client.get("/spells", params={"q": '"><script>x'})
+        assert "<script>x" not in resp.text
+        assert "&lt;script&gt;x" in resp.text
+
     def test_filter_by_school(self, populated_client):
         resp = populated_client.get("/spells?school=évocation")
         assert resp.status_code == 200
@@ -46,6 +56,16 @@ class TestSpellList:
         assert resp.status_code == 200
         assert "Soins" in resp.text
         assert "Boule de feu" not in resp.text
+
+    def test_filter_form_without_level(self, populated_client):
+        """Le formulaire envoie tous ses champs, même vides."""
+        resp = populated_client.get("/spells?q=&school=&classe=prêtre&level=")
+        assert resp.status_code == 200
+        assert "Soins" in resp.text
+        assert "Boule de feu" not in resp.text
+
+    def test_level_out_of_range_is_rejected(self, populated_client):
+        assert populated_client.get("/spells?level=12").status_code == 422
 
     def test_filter_by_class_and_level(self, populated_client):
         resp = populated_client.get("/spells?classe=magicien&level=3")

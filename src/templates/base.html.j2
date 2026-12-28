@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Cartes de sorts Pathfinder{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap">
   <!-- Tailwind Play CDN — pas de build step requis -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- HTMX -->
@@ -14,75 +16,72 @@
       theme: {
         extend: {
           colors: {
-            school: {
-              abjuration:   '#4a7bb5',
-              divination:   '#5a4fcf',
-              enchantement: '#d87bbf',
-              evocation:    '#e06030',
-              illusion:     '#8b52c7',
-              invocation:   '#4aaa67',
-              necromancie:  '#3a3a4a',
-              transmutation:'#c8922b',
-              universel:    '#8a8a9a',
-            }
-          }
+            page: '#f4f4f2', raised: '#e9e9e6', line: 'rgb(27 27 26 / .12)',
+            ink: '#1b1b1a', soft: '#51514e', mute: '#6b6b67', danger: '#b42318',
+          },
+          fontFamily: {
+            sans: ['"Source Sans 3"', 'system-ui', 'sans-serif'],
+            serif: ['"Source Serif 4"', 'Georgia', 'serif'],
+          },
         }
       }
     }
   </script>
 </head>
-<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+<body class="bg-page text-ink font-sans min-h-screen flex flex-col">
 
-  <!-- Navigation -->
-  <header class="bg-gray-900 text-white shadow-lg">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-      <a href="/" class="flex items-center gap-2 font-bold text-lg hover:text-amber-400 transition-colors">
-        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
-        </svg>
-        Cartes de sorts PF1e
-      </a>
-      <nav class="flex items-center gap-4 text-sm">
-        <a href="/spells" class="hover:text-amber-400 transition-colors">Sorts</a>
-        <a href="/cart" class="relative hover:text-amber-400 transition-colors">
+  <header class="border-b border-line">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <a href="/spells" class="text-[17px] font-semibold whitespace-nowrap">Cartes de sorts PF1e</a>
+      <nav class="flex items-center gap-4 sm:gap-6 text-[15px] text-soft" aria-label="Principale">
+        <a href="/spells" class="hover:text-ink transition-colors">Sorts</a>
+        <a href="/cart" class="flex items-center gap-2 hover:text-ink transition-colors">
           Planche
-          <span id="cart-badge"
-                class="hidden absolute -top-2 -right-3 bg-amber-500 text-white text-xs font-bold
-                       rounded-full w-4 h-4 flex items-center justify-center leading-none">
-            0
-          </span>
+          <span id="cart-sheet" class="mini-sheet" aria-hidden="true">{% for _ in range(9) %}<i></i>{% endfor %}</span>
+          <span id="cart-badge" class="hidden tabular-nums text-ink"></span>
         </a>
-        <a href="/admin" class="hover:text-amber-400 transition-colors text-gray-400">Admin</a>
-        <a href="/docs" class="hover:text-amber-400 transition-colors text-gray-400">API</a>
+        <a href="/admin" class="hidden sm:inline hover:text-ink transition-colors">Admin</a>
+        <a href="/docs" class="hidden sm:inline hover:text-ink transition-colors">API</a>
       </nav>
     </div>
   </header>
 
-  <!-- Contenu principal -->
-  <main class="flex-1">
+  <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-8">
     {% block content %}{% endblock %}
   </main>
 
-  <!-- Footer attribution (obligatoire OGL) -->
-  <footer class="bg-gray-900 text-gray-400 text-xs py-3 px-4 text-center">
-    Pathfinder Roleplaying Game © Paizo Publishing, LLC.
-    Données issues du <a href="http://www.pathfinder-fr.org/" class="underline hover:text-white" target="_blank" rel="noopener">wiki Pathfinder-fr</a> (CC-BY-SA).
+  <!-- Attribution obligatoire (OGL) -->
+  <footer class="border-t border-line text-sm text-mute">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap gap-x-6 gap-y-2">
+      <p>Pathfinder Roleplaying Game © Paizo Publishing, LLC. Données issues du
+        <a href="http://www.pathfinder-fr.org/" class="link" target="_blank" rel="noopener">wiki Pathfinder-fr</a> (CC-BY-SA).</p>
+      <p class="sm:hidden flex gap-4"><a href="/admin" class="link">Admin</a><a href="/docs" class="link">API</a></p>
+    </div>
   </footer>
 
-
 <script>
+const SCHOOL_COLORS = {
+  'abjuration': '#4a7bb5', 'divination': '#5a4fcf', 'enchantement': '#d87bbf',
+  'évocation': '#e06030', 'illusion': '#8b52c7', 'invocation': '#4aaa67',
+  'nécromancie': '#3a3a4a', 'transmutation': '#c8922b', 'universel': '#8a8a9a'
+};
+function schoolColor(school) { return SCHOOL_COLORS[school] || '#888'; }
+
 /* Cart module — localStorage, available on every page */
 const cart = (function () {
   const KEY = 'pf-cart';
   function load() { return JSON.parse(localStorage.getItem(KEY) || '[]'); }
   function save(items) { localStorage.setItem(KEY, JSON.stringify(items)); }
   function updateBadge() {
-    const n = load().length;
+    const items = load(), n = items.length;
     const badge = document.getElementById('cart-badge');
-    if (!badge) return;
     badge.textContent = n;
     badge.classList.toggle('hidden', n === 0);
+    /* La mini-feuille montre la dernière feuille A4 entamée, aux couleurs des écoles */
+    const last = items.slice(n ? Math.floor((n - 1) / 9) * 9 : 0);
+    document.querySelectorAll('#cart-sheet i').forEach(function (cell, i) {
+      cell.style.backgroundColor = last[i] ? schoolColor(last[i].school) : '';
+    });
   }
   return {
     add: function (slug, nameFr, school) {
@@ -111,19 +110,11 @@ document.addEventListener('DOMContentLoaded', function () {
   /* Add-to-cart button (detail page) */
   var btn = document.getElementById('add-to-cart-btn');
   if (!btn) return;
-  var slug = btn.dataset.slug;
-  if (cart.has(slug)) {
-    btn.textContent = 'Déjà dans la planche ✓';
-    btn.disabled = true;
-    btn.classList.add('opacity-60', 'cursor-default');
-    btn.classList.remove('hover:bg-amber-600');
-  }
+  function markAdded() { btn.textContent = 'Dans la planche'; btn.disabled = true; }
+  if (cart.has(btn.dataset.slug)) markAdded();
   btn.addEventListener('click', function () {
-    cart.add(slug, btn.dataset.name, btn.dataset.school);
-    btn.textContent = 'Ajouté ✓';
-    btn.disabled = true;
-    btn.classList.add('opacity-60', 'cursor-default');
-    btn.classList.remove('hover:bg-amber-600');
+    cart.add(btn.dataset.slug, btn.dataset.name, btn.dataset.school);
+    markAdded();
   });
 });
 </script>

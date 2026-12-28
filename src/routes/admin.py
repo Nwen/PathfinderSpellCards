@@ -17,6 +17,7 @@ router = APIRouter()
 
 _TEMPLATES_DIR = Path(__file__).parent.parent / "templates"
 _templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+_templates.env.autoescape = True  # par défaut, Starlette n'échappe pas les « .html.j2 »
 
 # ── État de l'ingestion en cours ──────────────────────────────────────────────
 _state: dict = {

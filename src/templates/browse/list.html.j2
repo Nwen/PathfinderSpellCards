@@ -1,120 +1,100 @@
 {% extends "base.html.j2" %}
+{% from "_icons.html.j2" import icon %}
 {% block title %}Sorts — Pathfinder 1e{% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 py-6 flex gap-6">
+<div class="lg:grid lg:grid-cols-[256px_minmax(0,1fr)] lg:gap-12">
 
-  <!-- ── Filtres (sidebar) ──────────────────────────────────────────────── -->
-  <aside class="w-64 shrink-0">
+  <!-- ── Filtres ────────────────────────────────────────────────────────── -->
+  <aside class="mb-8 lg:mb-0">
+    <div class="lg:sticky lg:top-8">
     <form id="filter-form"
           hx-get="/spells"
           hx-target="#spell-list"
           hx-push-url="true"
-          hx-trigger="change from:#filter-form, input changed delay:300ms from:#q-input"
-          class="bg-white rounded-xl shadow p-4 space-y-5 sticky top-4">
+          hx-trigger="change from:#filter-form, input changed delay:300ms from:#q-input">
 
-      <h2 class="font-bold text-gray-700 text-sm uppercase tracking-wide">Filtres</h2>
+      <label for="q-input" class="label">Recherche</label>
+      <input id="q-input" name="q" type="search" value="{{ filters.q }}" placeholder="Nom du sort" class="field">
 
-      <!-- Recherche -->
-      <div>
-        <label for="q-input" class="block text-sm font-medium text-gray-600 mb-1">Recherche</label>
-        <input id="q-input" name="q" type="search"
-               value="{{ filters.q }}"
-               placeholder="Nom du sort…"
-               class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
-      </div>
+      <details id="filter-details" class="mt-4" open>
+        <summary class="lg:hidden flex items-center justify-between h-10 text-[15px]">
+          École, classe et niveau {{ icon("chevron", "chevron text-mute") }}
+        </summary>
 
-      <!-- École -->
-      <div>
-        <label for="school-select" class="block text-sm font-medium text-gray-600 mb-1">École</label>
-        <select id="school-select" name="school"
-                class="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
-          <option value="">Toutes</option>
-          {% for s in known_schools %}
-          <option value="{{ s }}" {% if filters.school == s %}selected{% endif %}>
-            {{ s | capitalize }}
-          </option>
-          {% endfor %}
-        </select>
-      </div>
+        <div class="space-y-4 pt-2 lg:pt-0">
+          <div>
+            <label for="school-select" class="label">École</label>
+            <select id="school-select" name="school" class="field">
+              <option value="">Toutes</option>
+              {% for s in known_schools %}
+              <option value="{{ s }}" {% if filters.school == s %}selected{% endif %}>{{ s | capitalize }}</option>
+              {% endfor %}
+            </select>
+          </div>
 
-      <!-- Classe -->
-      <div>
-        <label for="class-select" class="block text-sm font-medium text-gray-600 mb-1">Classe</label>
-        <select id="class-select" name="classe"
-                class="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
-          <option value="">Toutes</option>
-          {% for c in known_classes %}
-          <option value="{{ c }}" {% if filters.classe == c %}selected{% endif %}>
-            {{ c | capitalize }}
-          </option>
-          {% endfor %}
-        </select>
-      </div>
+          <div>
+            <label for="class-select" class="label">Classe</label>
+            <select id="class-select" name="classe" class="field">
+              <option value="">Toutes</option>
+              {% for c in known_classes %}
+              <option value="{{ c }}" {% if filters.classe == c %}selected{% endif %}>{{ c | capitalize }}</option>
+              {% endfor %}
+            </select>
+          </div>
 
-      <!-- Niveau (0-9) -->
-      <div>
-        <label class="block text-sm font-medium text-gray-600 mb-1">Niveau</label>
-        <div class="flex flex-wrap gap-1">
-          <label class="cursor-pointer">
-            <input type="radio" name="level" value=""
-                   {% if filters.level == '' %}checked{% endif %}
-                   class="sr-only peer">
-            <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg border text-sm
-                         peer-checked:bg-amber-500 peer-checked:text-white peer-checked:border-amber-500
-                         hover:border-amber-400 transition-colors">—</span>
-          </label>
-          {% for n in range(10) %}
-          <label class="cursor-pointer">
-            <input type="radio" name="level" value="{{ n }}"
-                   {% if filters.level | string == n | string %}checked{% endif %}
-                   class="sr-only peer">
-            <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg border text-sm font-medium
-                         peer-checked:bg-amber-500 peer-checked:text-white peer-checked:border-amber-500
-                         hover:border-amber-400 transition-colors">{{ n }}</span>
-          </label>
-          {% endfor %}
+          <fieldset>
+            <legend class="label">Niveau</legend>
+            <div class="grid grid-cols-5 gap-1">
+              {% for n in [''] + range(10) | list %}
+              <label class="cursor-pointer {% if n == '' %}col-span-5{% endif %}">
+                <input type="radio" name="level" value="{{ n }}"
+                       {% if filters.level | string == n | string %}checked{% endif %}
+                       class="sr-only peer">
+                <span class="flex items-center justify-center h-10 lg:h-9 rounded-lg text-[15px] tabular-nums bg-raised text-soft
+                             hover:bg-ink/15 hover:text-ink peer-checked:bg-ink peer-checked:text-white
+                             peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink
+                             transition-colors">{{ 'Tous' if n == '' else n }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+
+          <a href="/spells" class="link inline-block text-sm">Réinitialiser les filtres</a>
         </div>
-      </div>
-
-      <!-- Reset -->
-      <a href="/spells"
-         class="block text-center text-xs text-gray-400 hover:text-gray-600 underline mt-2">
-        Réinitialiser les filtres
-      </a>
-
-      <!-- Nouveau sort -->
-      <a href="/spells/new"
-         class="flex items-center justify-center gap-1.5 w-full mt-4 px-3 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors">
-        + Nouveau sort
-      </a>
+      </details>
+      <script>
+        /* Filtres toujours ouverts sur grand écran, repliés sur mobile */
+        (function () {
+          const wide = matchMedia('(min-width: 1024px)'), panel = document.getElementById('filter-details');
+          function sync() { panel.open = wide.matches; }
+          wide.addEventListener('change', sync);
+          sync();
+        })();
+      </script>
     </form>
+
+    <a href="/spells/new" class="btn w-full mt-4 lg:mt-8">{{ icon("plus") }} Nouveau sort</a>
+    </div>
   </aside>
 
   <!-- ── Liste des sorts ───────────────────────────────────────────────── -->
-  <section class="flex-1 min-w-0">
-
+  <section class="min-w-0">
     {% if db_empty %}
-    <div class="bg-amber-50 border border-amber-200 rounded-xl p-6 text-center">
-      <p class="text-amber-800 font-semibold mb-2">Base de données vide</p>
-      <p class="text-sm text-amber-700">Lance <code class="bg-amber-100 px-1 rounded">make ingest</code>
-         pour télécharger et indexer les sorts depuis pathfinder-fr.org.</p>
-    </div>
+    <h1 class="font-serif text-3xl font-medium mb-2">Base de données vide</h1>
+    <p class="text-soft">La commande <code class="bg-raised px-1 rounded">make ingest</code>
+       télécharge et indexe les sorts depuis pathfinder-fr.org.</p>
     {% else %}
-
     <div id="spell-list">
       {% include "browse/_items.html.j2" %}
     </div>
-
     {% endif %}
   </section>
 
 </div>
 
 <!-- Indicateur de chargement HTMX -->
-<div id="htmx-indicator"
-     class="fixed bottom-4 right-4 bg-gray-900 text-white text-sm px-4 py-2 rounded-full shadow-lg
-            opacity-0 htmx-indicator transition-opacity">
+<div id="htmx-indicator" class="fixed bottom-4 right-4 bg-ink text-white text-sm px-3 py-2 rounded-lg opacity-0 pointer-events-none htmx-indicator transition-opacity">
   Chargement…
 </div>
 {% endblock %}
