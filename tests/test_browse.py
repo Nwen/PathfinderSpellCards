@@ -85,6 +85,12 @@ class TestSpellList:
         assert "Souhait" in resp.text
         assert "Boule de feu" not in resp.text
 
+    def test_back_button_reloads_the_page(self, populated_client):
+        """Sans ce réglage, « retour » perd les filtres, puis l'en-tête au-delà de dix pages."""
+        text = populated_client.get("/spells").text
+        assert '"historyCacheSize": 0' in text
+        assert '"refreshOnHistoryMiss": true' in text
+
     def test_htmx_returns_no_html_tag(self, populated_client):
         resp = populated_client.get("/spells", headers={"HX-Request": "true"})
         assert resp.status_code == 200
