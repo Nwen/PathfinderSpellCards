@@ -1,13 +1,94 @@
-/* Styles complémentaires à Tailwind */
+/* Composants partagés, en complément de Tailwind (couleurs et polices : tailwind.config dans base.html.j2).
+   Règle : l'interface reste grise et encre, seules les écoles de magie ont une couleur. */
+
+:root {
+  --ink: #1b1b1a;
+  --line: rgb(27 27 26 / .12);
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ── Boutons ─────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 16px;
+  border: 1px solid rgb(27 27 26 / .2); border-radius: 8px;
+  background: #fff; color: var(--ink);
+  font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap;
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease), transform 150ms var(--ease);
+}
+.btn:hover { background: #e9e9e6; }
+.btn:active { transform: scale(.98); }
+.btn-primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn-primary:hover { background: #3a3a38; }
+.btn-danger { color: #b42318; }
+.btn:disabled { background: #e9e9e6; border-color: transparent; color: #6b6b67; cursor: default; transform: none; }
+
+.link { color: #51514e; text-decoration: underline; text-decoration-color: rgb(27 27 26 / .25); text-underline-offset: 3px; transition: color 150ms var(--ease); }
+.link:hover { color: var(--ink); }
+
+/* ── Champs ──────────────────────────────────────────────── */
+.label { display: block; margin-bottom: 4px; font-size: 14px; line-height: 20px; color: #51514e; }
+.field {
+  width: 100%; min-height: 40px; padding: 8px 12px;
+  border: 1px solid rgb(27 27 26 / .2); border-radius: 8px;
+  background-color: #fff; color: var(--ink); font-size: 15px; line-height: 22px;
+  transition: border-color 150ms var(--ease);
+}
+.field:hover { border-color: rgb(27 27 26 / .4); }
+.field:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+.field::placeholder { color: #6b6b67; }
+select.field {
+  appearance: none; padding-right: 36px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236b6b67' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+/* Champ qui s'écarte du texte d'origine du wiki */
+.field.is-changed { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
+
+/* ── Petite carte aux couleurs de l'école ────────────────── */
+.chip {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 20px; height: 28px; border-radius: 4px; color: #fff;
+}
+
+/* ── Feuille 3×3 de la navigation : une case par carte, comme à l'impression ── */
+.mini-sheet { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; }
+.mini-sheet i { height: 7px; border-radius: 1px; background: rgb(27 27 26 / .16); }
+
+/* ── Papier imprimé : vraie carte et vraie feuille A4, mises à l'échelle ── */
+.paper { overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 12px 32px rgb(0 0 0 / .1); }
+.paper iframe { border: 0; transform: scale(var(--s)); transform-origin: 0 0; }
+.paper-card { --s: 1.35; width: calc(63mm * var(--s)); height: calc(88mm * var(--s)); }
+.paper-card iframe { width: 63mm; height: 88mm; }
+.paper-sheet { --s: .41; position: relative; width: calc(210mm * var(--s)); height: calc(297mm * var(--s)); }
+.paper-sheet iframe { width: 210mm; height: 297mm; }
+@media (min-width: 1024px) {
+  .paper-card { --s: 1.5; }
+  .paper-sheet { --s: .66; }
+}
+/* Emplacements libres, posés sur la feuille aux mêmes cotes que sheet.html.j2 */
+.slots {
+  position: absolute; inset: 0; display: grid; pointer-events: none;
+  padding: calc(16.5mm * var(--s)) calc(10.5mm * var(--s));
+  grid-template: repeat(3, calc(88mm * var(--s))) / repeat(3, calc(63mm * var(--s)));
+}
+.slots i { margin: 3px; border: 1px dashed rgb(27 27 26 / .45); border-radius: 4px; }
+.slots i.taken { visibility: hidden; }
+
+/* ── Texte de règles ─────────────────────────────────────── */
+.rules { font-family: 'Source Serif 4', Georgia, serif; font-size: 17px; line-height: 28px; overflow-wrap: anywhere; }
+.rules .wiki-table { display: block; overflow-x: auto; border-collapse: collapse; margin: 16px 0; font-size: 15px; line-height: 22px; overflow-wrap: normal; }
+.rules .wiki-table td, .rules .wiki-table th { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.rules .wiki-table th { background: #e9e9e6; font-weight: 600; }
+
+/* ── Volets natifs ───────────────────────────────────────── */
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary .chevron { transition: transform 150ms var(--ease); }
+details[open] > summary .chevron { transform: rotate(180deg); }
 
 /* Indicateur HTMX visible seulement pendant les requêtes */
-.htmx-request .htmx-indicator { opacity: 1 !important; }
-.htmx-request.htmx-indicator  { opacity: 1 !important; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1 !important; }
 
-/* prose overrides légers */
-.prose p { margin-top: 0.75em; margin-bottom: 0.75em; }
-
-/* Scrollbar discrète */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

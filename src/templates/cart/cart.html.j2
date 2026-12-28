@@ -2,154 +2,125 @@
 {% block title %}Planche — Pathfinder 1e{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto px-4 py-6">
-
-  <div class="flex items-center justify-between mb-6">
-    <h1 class="text-2xl font-bold text-gray-900">Planche</h1>
-    <button id="clear-cart-btn"
-            class="text-sm text-gray-400 hover:text-red-500 transition-colors underline">
-      Vider la planche
-    </button>
+<!-- Planche vide : la feuille et ses neuf emplacements libres -->
+<div id="cart-empty" class="hidden"><div class="sm:flex sm:items-center gap-12 lg:gap-16">
+  <div class="mb-8 sm:mb-0">
+    <h1 class="font-serif text-3xl font-medium mb-2">La planche est vide</h1>
+    <p class="text-soft mb-6">Neuf cartes tiennent sur une feuille A4. Les sorts s'ajoutent depuis leur fiche.</p>
+    <a href="/spells" class="btn btn-primary">Parcourir les sorts</a>
   </div>
-
-  <!-- Liste des sorts dans la planche -->
-  <div id="cart-empty" class="hidden bg-gray-50 border border-dashed border-gray-300 rounded-xl p-12 text-center">
-    <p class="text-gray-500 mb-3">Votre planche est vide.</p>
-    <a href="/spells" class="text-amber-600 hover:text-amber-700 font-medium text-sm underline">
-      Parcourir les sorts →
-    </a>
+  <div class="paper paper-sheet shrink-0 mx-auto" style="--s: .41" aria-hidden="true">
+    <div class="slots">{% for _ in range(9) %}<i></i>{% endfor %}</div>
   </div>
+</div></div>
 
-  <div id="cart-list" class="space-y-2 mb-6"></div>
+<div id="cart-actions" class="hidden"><div class="lg:grid lg:grid-cols-[minmax(0,1fr)_calc(210mm*.66)] lg:gap-x-16">
+  <section>
+    <div class="flex items-baseline justify-between gap-4 mb-6">
+      <h1 class="text-soft">
+        <span class="font-serif text-3xl font-medium text-ink mr-2">Planche</span>
+        <span id="cart-count-label" class="tabular-nums"></span>
+      </h1>
+      <button id="clear-cart-btn" class="link text-sm whitespace-nowrap">Vider la planche</button>
+    </div>
 
-  <!-- Pied de planche -->
-  <div id="cart-actions" class="hidden flex flex-col sm:flex-row gap-3 items-start sm:items-center mt-6 pt-4 border-t border-gray-200">
-    <span id="cart-count-label" class="text-sm text-gray-500"></span>
-    <div class="flex items-center gap-3 ml-auto">
-      <!-- Sélecteur de thème -->
-      <label class="flex items-center gap-2 text-sm text-gray-600">
-        <span class="font-medium">Thème</span>
-        <select id="theme-select"
-                class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400">
+    <div class="flex flex-wrap items-end gap-2 mb-8">
+      <label class="w-full sm:w-40">
+        <span class="label">Thème</span>
+        <select id="theme-select" class="field">
           <option value="sobre">Sobre</option>
           <option value="parchemin">Parchemin</option>
         </select>
       </label>
-      <a id="sheet-html-link" href="#"
-         class="px-4 py-2.5 rounded-xl border border-gray-300 text-sm text-gray-600 hover:bg-gray-50 transition-colors">
-        Aperçu HTML
-      </a>
-      <a id="sheet-pdf-link" href="#"
-         class="px-5 py-2.5 rounded-xl bg-amber-500 text-white font-medium text-sm hover:bg-amber-600 transition-colors">
-        Générer la planche PDF
-      </a>
+      <a id="sheet-pdf-link" href="#" class="btn btn-primary">Générer la planche PDF</a>
+      <a id="sheet-html-link" href="#" class="btn">Aperçu HTML</a>
     </div>
-  </div>
 
-</div>
+    <div id="cart-list"></div>
+  </section>
+
+  <!-- Les feuilles A4 telles qu'elles sortiront de l'imprimante -->
+  <div id="cart-sheets" class="mt-8 lg:mt-0 space-y-8 w-fit mx-auto lg:mx-0"></div>
+</div></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-  const items = cart.getAll();
-  const listEl = document.getElementById('cart-list');
-  const emptyEl = document.getElementById('cart-empty');
-  const actionsEl = document.getElementById('cart-actions');
-  const countLabel = document.getElementById('cart-count-label');
-  const pdfLink = document.getElementById('sheet-pdf-link');
-  const htmlLink = document.getElementById('sheet-html-link');
-  const themeSelect = document.getElementById('theme-select');
+  const PER_SHEET = 9;
+  const $ = function (id) { return document.getElementById(id); };
+  const listEl = $('cart-list'), sheetsEl = $('cart-sheets'), themeSelect = $('theme-select');
 
-  function updateLinks(items) {
-    const slugs = encodeURIComponent(items.map(function(i) { return i.slug; }).join(','));
-    const theme = themeSelect ? themeSelect.value : 'sobre';
-    pdfLink.href = '/sheet.pdf?slugs=' + slugs + '&theme=' + theme;
-    htmlLink.href = '/sheet.html?slugs=' + slugs + '&theme=' + theme;
+  function plural(n, word) { return n + ' ' + word + (n > 1 ? 's' : ''); }
+  function sheetUrl(ext, items) {
+    return '/sheet.' + ext + '?slugs=' + encodeURIComponent(items.map(function (i) { return i.slug; }).join(',')) +
+      '&theme=' + themeSelect.value;
   }
-
-  function renderCart() {
-    const items = cart.getAll();
-    listEl.innerHTML = '';
-
-    if (items.length === 0) {
-      emptyEl.classList.remove('hidden');
-      actionsEl.classList.add('hidden');
-      return;
-    }
-
-    emptyEl.classList.add('hidden');
-    actionsEl.classList.remove('hidden');
-    updateLinks(items);
-
-    const n = items.length;
-    const sheets = Math.ceil(n / 9);
-    countLabel.textContent = n + ' sort' + (n > 1 ? 's' : '') +
-      ' — ' + sheets + ' planche' + (sheets > 1 ? 's' : '') + ' A4';
-
-    items.forEach(function(item) {
-      const div = document.createElement('div');
-      div.className = 'flex items-center justify-between bg-white rounded-xl shadow-sm px-4 py-3 border border-gray-100';
-      div.dataset.slug = item.slug;
-      div.innerHTML =
-        '<div class="flex items-center gap-3">' +
-          '<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:' + schoolColor(item.school) + '"></span>' +
-          '<a href="/spells/' + item.slug + '" class="text-sm font-medium text-gray-800 hover:text-amber-700">' +
-            escHtml(item.nameFr) +
-          '</a>' +
-          '<span class="text-xs text-gray-400">' + escHtml(item.school) + '</span>' +
-        '</div>' +
-        '<div class="flex items-center gap-3">' +
-          '<span class="override-dot hidden text-amber-500 text-xs" title="corrections actives">◆</span>' +
-          '<button class="remove-btn text-xs text-gray-400 hover:text-red-500 transition-colors" data-slug="' + item.slug + '">Retirer</button>' +
-        '</div>';
-      listEl.appendChild(div);
-    });
-
-    // Reveal override dots asynchronously
-    Promise.all(items.map(function(item) {
-      return fetch('/spells/' + item.slug + '/overrides')
-        .then(function(r) { return r.ok ? r.json() : {}; })
-        .then(function(data) { return { slug: item.slug, hasOverrides: Object.keys(data).length > 0 }; })
-        .catch(function() { return { slug: item.slug, hasOverrides: false }; });
-    })).then(function(results) {
-      results.forEach(function(r) {
-        if (!r.hasOverrides) return;
-        var el = listEl.querySelector('[data-slug="' + r.slug + '"] .override-dot');
-        if (el) el.classList.remove('hidden');
-      });
-    });
-
-    listEl.querySelectorAll('.remove-btn').forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        cart.remove(btn.dataset.slug);
-        renderCart();
-      });
-    });
-  }
-
-  document.getElementById('clear-cart-btn').addEventListener('click', function() {
-    cart.clear();
-    renderCart();
-  });
-
-  if (themeSelect) {
-    themeSelect.addEventListener('change', function() {
-      updateLinks(cart.getAll());
-    });
-  }
-
   function escHtml(s) {
     return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
-
-  function schoolColor(school) {
-    const colors = {
-      'abjuration': '#4a7bb5', 'divination': '#5a4fcf', 'enchantement': '#d87bbf',
-      'évocation': '#e06030', 'illusion': '#8b52c7', 'invocation': '#4aaa67',
-      'nécromancie': '#3a3a4a', 'transmutation': '#c8922b', 'universel': '#8a8a9a'
-    };
-    return colors[school] || '#888';
+  function sheetsOf(items) {
+    const sheets = [];
+    for (let i = 0; i < items.length; i += PER_SHEET) sheets.push(items.slice(i, i + PER_SHEET));
+    return sheets;
   }
 
+  function renderSheets() {
+    const items = cart.getAll(), sheets = sheetsOf(items);
+    $('sheet-pdf-link').href = sheetUrl('pdf', items);
+    $('sheet-html-link').href = sheetUrl('html', items);
+    sheetsEl.innerHTML = sheets.map(function (sheet, s) {
+      let slots = '';
+      for (let i = 0; i < PER_SHEET; i++) slots += '<i' + (sheet[i] ? ' class="taken"' : '') + '></i>';
+      return '<div class="paper paper-sheet">' +
+        '<iframe scrolling="no" loading="lazy" title="Aperçu de la feuille ' + (s + 1) + '" src="' + escHtml(sheetUrl('html', sheet)) + '"></iframe>' +
+        '<div class="slots" aria-hidden="true">' + slots + '</div></div>';
+    }).join('');
+  }
+
+  function renderCart() {
+    const items = cart.getAll(), sheets = sheetsOf(items);
+    $('cart-empty').classList.toggle('hidden', items.length > 0);
+    $('cart-actions').classList.toggle('hidden', items.length === 0);
+    if (!items.length) return;
+
+    $('cart-count-label').textContent = plural(items.length, 'sort') + ' sur ' + plural(sheets.length, 'feuille');
+    renderSheets();
+
+    listEl.innerHTML = sheets.map(function (sheet, s) {
+      const free = PER_SHEET - sheet.length;
+      return '<h2 class="flex justify-between gap-4 pb-2 border-b border-line text-sm text-mute ' + (s ? 'mt-8' : '') + '">' +
+        '<span>Feuille ' + (s + 1) + '</span>' +
+        '<span>' + (free ? free + (free > 1 ? ' emplacements libres' : ' emplacement libre') : 'Complète') + '</span></h2>' +
+        '<ul>' + sheet.map(function (item) {
+          return '<li class="flex items-center gap-3 py-2 border-b border-line" data-slug="' + escHtml(item.slug) + '">' +
+            '<span class="chip" style="background-color:' + schoolColor(item.school) + '"></span>' +
+            '<div class="min-w-0 flex-1 text-sm text-mute">' +
+              '<a href="/spells/' + escHtml(item.slug) + '" class="block text-[17px] leading-6 font-medium text-ink hover:underline underline-offset-4">' + escHtml(item.nameFr) + '</a>' +
+              '<span class="inline-block first-letter:uppercase">' + escHtml(item.school) + '</span><span class="override-dot hidden"> · carte corrigée</span>' +
+            '</div>' +
+            '<button class="remove-btn link text-sm py-2" data-slug="' + escHtml(item.slug) + '" aria-label="Retirer ' + escHtml(item.nameFr) + '">Retirer</button>' +
+          '</li>';
+        }).join('') + '</ul>';
+    }).join('');
+
+    // Reveal override marks asynchronously
+    items.forEach(function (item) {
+      fetch('/spells/' + item.slug + '/overrides')
+        .then(function (r) { return r.ok ? r.json() : {}; })
+        .then(function (data) {
+          if (!Object.keys(data).length) return;
+          const el = listEl.querySelector('[data-slug="' + CSS.escape(item.slug) + '"] .override-dot');
+          if (el) el.classList.remove('hidden');
+        })
+        .catch(function () {});
+    });
+
+    listEl.querySelectorAll('.remove-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { cart.remove(btn.dataset.slug); renderCart(); });
+    });
+  }
+
+  $('clear-cart-btn').addEventListener('click', function () { cart.clear(); renderCart(); });
+  themeSelect.addEventListener('change', renderSheets);
   renderCart();
 });
 </script>

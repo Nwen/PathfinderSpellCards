@@ -1,342 +1,175 @@
 {% extends "base.html.j2" %}
+{% from "_icons.html.j2" import icon %}
 {% block title %}{{ spell.name_fr }} — Pathfinder 1e{% endblock %}
 
 {% block content %}
-<div class="max-w-4xl mx-auto px-4 py-6">
+<a href="javascript:history.back()" class="inline-flex items-center gap-2 mb-6 text-[15px] text-soft hover:text-ink transition-colors">
+  {{ icon("arrow-left") }} Retour à la liste
+</a>
 
-  <!-- Retour -->
-  <a href="javascript:history.back()"
-     class="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 mb-4 transition-colors">
-    ← Retour à la liste
-  </a>
+<div class="lg:grid lg:grid-cols-[minmax(0,1fr)_calc(63mm*1.5)] lg:grid-rows-[auto_1fr] lg:gap-x-16">
 
-  <!-- En-tête du sort -->
-  <div class="bg-white rounded-xl shadow overflow-hidden mb-6">
-    <div class="h-2" style="background-color: {{ spell['school'] | school_color }};"></div>
+  <!-- ── Identité et paramètres ─────────────────────────────────────────── -->
+  <header>
+    <div class="flex items-start gap-4">
+      <span class="chip mt-2" style="background-color: {{ spell['school'] | school_color }}">{{ spell['school'] | school_icon | safe }}</span>
+      <div class="min-w-0">
+        <h1 class="font-serif text-4xl leading-tight font-medium">{{ spell['name_fr'] }}</h1>
+        <p class="mt-1 text-soft">
+          {{ spell['school'] | capitalize }}{% if spell['subschool'] %} ({{ spell['subschool'] }}){% endif %}
+          {%- if spell['descriptors'] %} [{{ spell['descriptors'] }}]{% endif %}
+          {%- if spell.get('is_custom') %} · Sort personnalisé{% endif %}
+        </p>
+      </div>
+    </div>
 
-    <div class="p-6">
-      <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <div>
-          <div class="flex flex-wrap items-center gap-2 mb-2">
-            <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full text-white"
-                  style="background-color: {{ spell['school'] | school_color }};">
-              {{ spell['school'] | school_icon | safe }}{{ spell['school'] | capitalize }}{% if spell['subschool'] %} ({{ spell['subschool'] }}){% endif %}
-            </span>
-            {% if spell.get('is_custom') %}
-            <span class="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full bg-violet-100 text-violet-700">
-              ✦ Sort personnalisé
-            </span>
-            {% endif %}
-          </div>
-          <h1 class="text-3xl font-bold text-gray-900">{{ spell['name_fr'] }}</h1>
-          {% if spell['descriptors'] %}
-          <p class="text-sm text-gray-500 mt-1">[{{ spell['descriptors'] }}]</p>
-          {% endif %}
-        </div>
+    <dl class="mt-6 border-t border-line text-[15px] leading-6">
+      {% macro row(label, value) %}
+      <div class="grid grid-cols-[8rem_minmax(0,1fr)] sm:grid-cols-[12rem_minmax(0,1fr)] gap-4 py-1 border-b border-line">
+        <dt class="text-mute">{{ label }}</dt>
+        <dd>{{ value }}</dd>
+      </div>
+      {% endmacro %}
+      {% for level, classes in spell['levels'].items() | groupby(1) %}
+      {{ row('Niveau ' ~ level, classes | map('first') | sort | join(', ') | capitalize) }}
+      {% endfor %}
+      {% for label, value in [
+        ("Incantation",         spell['casting_time']),
+        ("Composantes",         spell['components']),
+        ("Portée",              spell['spell_range']),
+        ("Cible ou zone",       spell['target'] or spell['area']),
+        ("Durée",               spell['duration']),
+        ("Jet de sauvegarde",   spell['saving_throw']),
+        ("Résistance à la magie", spell['spell_resistance']),
+        ("Source",              spell['source']),
+      ] if value %}
+      {{ row(label, value) }}
+      {% endfor %}
+    </dl>
+  </header>
 
-        <!-- Niveaux par classe -->
-        <div class="shrink-0 text-right">
-          {% for cls, lvl in spell['levels'].items() | sort %}
-          <span class="inline-flex items-center gap-1 text-sm bg-gray-100 rounded-lg px-2 py-1 mr-1 mb-1">
-            <span class="font-medium">{{ cls | capitalize }}</span>
-            <span class="text-gray-500">{{ lvl }}</span>
-          </span>
-          {% endfor %}
-        </div>
+  <!-- ── La carte telle qu'elle sera imprimée ───────────────────────────── -->
+  <aside class="mt-8 lg:mt-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+    <div class="lg:sticky lg:top-8 w-fit mx-auto lg:mx-0">
+      <div class="paper paper-card">
+        <iframe id="card-preview-iframe"
+                src="/spells/{{ spell['slug_fr'] }}/card.html?theme=sobre"
+                scrolling="no" title="Aperçu de la carte {{ spell['name_fr'] }}"></iframe>
       </div>
 
-      <!-- Tableau de métadonnées -->
-      <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2 text-sm border-t pt-4">
-        {% set meta = [
-          ("Temps d'incantation", spell['casting_time']),
-          ("Composantes",         spell['components']),
-          ("Portée",              spell['spell_range']),
-          ("Cible / Zone",        spell['target'] or spell['area']),
-          ("Durée",               spell['duration']),
-          ("Jet de sauvegarde",   spell['saving_throw']),
-          ("Résistance à la magie", spell['spell_resistance']),
-        ] %}
-        {% for label, value in meta if value %}
-        <div class="flex gap-2">
-          <dt class="text-gray-500 font-medium shrink-0 w-44">{{ label }}</dt>
-          <dd class="text-gray-800">{{ value }}</dd>
-        </div>
-        {% endfor %}
-        {% if spell['source'] %}
-        <div class="flex gap-2">
-          <dt class="text-gray-500 font-medium shrink-0 w-44">Source</dt>
-          <dd class="text-gray-800">{{ spell['source'] }}</dd>
-        </div>
-        {% endif %}
-      </dl>
+      <button id="add-to-cart-btn"
+              data-slug="{{ spell['slug_fr'] }}"
+              data-name="{{ spell['name_fr'] }}"
+              data-school="{{ spell['school'] }}"
+              class="btn btn-primary w-full mt-6">Ajouter à la planche</button>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+        <select id="card-theme-select" onchange="updateCardPreview()" class="field" aria-label="Thème de la carte">
+          <option value="sobre">Sobre</option>
+          <option value="parchemin">Parchemin</option>
+        </select>
+        <a id="card-pdf-link" href="/spells/{{ spell['slug_fr'] }}/card.pdf?theme=sobre"
+           target="_blank" rel="noopener" class="btn">Carte en PDF</a>
+      </div>
+      <p class="mt-4 flex justify-between text-sm">
+        <a href="/cart" class="link">Voir la planche</a>
+        <a id="card-html-link" href="/spells/{{ spell['slug_fr'] }}/card.html?theme=sobre"
+           target="_blank" rel="noopener" class="link">Carte en plein écran</a>
+      </p>
     </div>
-  </div>
+  </aside>
 
-  <!-- Description -->
-  <div class="bg-white rounded-xl shadow p-6">
-    <h2 class="text-base font-semibold text-gray-700 mb-3">Description</h2>
-    <div class="text-gray-800 leading-relaxed text-sm spell-description">{{ spell['description_fr'] | desc_html | safe }}</div>
-  </div>
+  <!-- ── Règles et corrections ──────────────────────────────────────────── -->
+  <div class="mt-8 min-w-0">
+    <h2 class="sr-only">Description</h2>
+    <div class="rules max-w-[68ch]">{{ spell['description_fr'] | desc_html | safe }}</div>
 
-  <style>
-  .spell-description .wiki-table { border-collapse: collapse; width: 100%; margin: 0.5rem 0; font-size: 0.8rem; }
-  .spell-description .wiki-table td, .spell-description .wiki-table th { border: 1px solid #d1d5db; padding: 4px 8px; text-align: left; vertical-align: top; }
-  .spell-description .wiki-table th { background: #f3f4f6; font-weight: 600; }
-  </style>
+    {% if spell['raw_url'] %}
+    <p class="mt-6 text-sm"><a href="{{ spell['raw_url'] }}" target="_blank" rel="noopener" class="link">Lire sur pathfinder-fr.org</a></p>
+    {% endif %}
 
-  {% if spell.get('is_custom') %}
-  <!-- Actions sort personnalisé -->
-  <div class="mt-4 flex flex-wrap gap-3">
-    <a href="/spells/{{ spell['slug_fr'] | e }}/edit"
-       class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-violet-600 text-white text-sm font-medium hover:bg-violet-700 transition-colors">
-      ✎ Modifier le sort
-    </a>
-    <button onclick="deleteCustomSpell()"
-            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-red-300 text-red-600 text-sm font-medium hover:bg-red-50 transition-colors">
-      ✕ Supprimer le sort
-    </button>
-  </div>
-  {% endif %}
+    {% if spell.get('is_custom') %}
+    <div class="mt-8 flex flex-wrap gap-2">
+      <a href="/spells/{{ spell['slug_fr'] }}/edit" class="btn">Modifier le sort</a>
+      <button onclick="deleteCustomSpell()" class="btn btn-danger">Supprimer le sort</button>
+    </div>
+    {% endif %}
 
-  <!-- Éditer la carte -->
-  {%- macro field_cls(name) -%}
-  w-full border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors {% if name in active_overrides %}border-amber-400 bg-amber-50{% else %}border-gray-300{% endif %}
-  {%- endmacro -%}
-  <div class="mt-6 bg-white rounded-xl shadow overflow-hidden">
-    <button id="edit-toggle-btn" onclick="toggleEdit()"
-            class="w-full flex items-center justify-between px-6 py-4 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-      <span class="flex items-center gap-2">
-        Éditer la carte
-        {% if active_overrides %}
-        <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-          ◆ {{ active_overrides | length }} correction{{ 's' if active_overrides | length > 1 else '' }}
+    <details class="mt-12 border-y border-line">
+      <summary class="flex items-center justify-between gap-4 h-14 font-medium">
+        <span>Éditer la carte
+          {% if active_overrides %}
+          <span class="ml-2 text-sm font-normal text-soft">{{ active_overrides | length }} correction{{ 's' if active_overrides | length > 1 }}</span>
+          {% endif %}
         </span>
-        {% endif %}
-      </span>
-      <span id="edit-arrow" class="text-gray-400 text-xs">▼</span>
-    </button>
+        {{ icon("chevron", "chevron text-mute") }}
+      </summary>
 
-    <div id="edit-panel" class="hidden border-t border-gray-100">
-      <form id="override-form" class="px-6 py-5 space-y-4">
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Nom français</label>
-            <input type="text" name="name_fr"
-                   value="{{ spell['name_fr'] }}"
-                   data-original="{{ original_spell['name_fr'] }}"
-                   class="{{ field_cls('name_fr') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">École</label>
+      <form id="override-form" class="pt-2 pb-8">
+        <div class="grid sm:grid-cols-2 gap-4">
+          {% for name, label in [
+            ("name_fr", "Nom français"), ("school", "École"),
+            ("subschool", "Sous-école"), ("descriptors", "Descripteurs"),
+            ("casting_time", "Temps d'incantation"), ("components", "Composantes"),
+            ("spell_range", "Portée"), ("target", "Cible"),
+            ("area", "Zone"), ("duration", "Durée"),
+            ("saving_throw", "Jet de sauvegarde"), ("spell_resistance", "Résistance à la magie"),
+          ] %}
+          <label>
+            <span class="label">{{ label }}</span>
+            {% if name == "school" %}
             <select name="school" data-original="{{ original_spell['school'] }}"
-                    class="{{ field_cls('school') }} bg-white">
+                    class="field {% if name in active_overrides %}is-changed{% endif %}">
               {% for s in known_schools %}
               <option value="{{ s }}" {% if spell['school'] == s %}selected{% endif %}>{{ s | capitalize }}</option>
               {% endfor %}
             </select>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Sous-école</label>
-            <input type="text" name="subschool"
-                   value="{{ spell['subschool'] or '' }}"
-                   data-original="{{ original_spell['subschool'] or '' }}"
-                   class="{{ field_cls('subschool') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Descripteurs</label>
-            <input type="text" name="descriptors"
-                   value="{{ spell['descriptors'] or '' }}"
-                   data-original="{{ original_spell['descriptors'] or '' }}"
-                   class="{{ field_cls('descriptors') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Temps d'incantation</label>
-            <input type="text" name="casting_time"
-                   value="{{ spell['casting_time'] or '' }}"
-                   data-original="{{ original_spell['casting_time'] or '' }}"
-                   class="{{ field_cls('casting_time') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Composantes</label>
-            <input type="text" name="components"
-                   value="{{ spell['components'] or '' }}"
-                   data-original="{{ original_spell['components'] or '' }}"
-                   class="{{ field_cls('components') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Portée</label>
-            <input type="text" name="spell_range"
-                   value="{{ spell['spell_range'] or '' }}"
-                   data-original="{{ original_spell['spell_range'] or '' }}"
-                   class="{{ field_cls('spell_range') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Cible</label>
-            <input type="text" name="target"
-                   value="{{ spell['target'] or '' }}"
-                   data-original="{{ original_spell['target'] or '' }}"
-                   class="{{ field_cls('target') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Zone</label>
-            <input type="text" name="area"
-                   value="{{ spell['area'] or '' }}"
-                   data-original="{{ original_spell['area'] or '' }}"
-                   class="{{ field_cls('area') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Durée</label>
-            <input type="text" name="duration"
-                   value="{{ spell['duration'] or '' }}"
-                   data-original="{{ original_spell['duration'] or '' }}"
-                   class="{{ field_cls('duration') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Jet de sauvegarde</label>
-            <input type="text" name="saving_throw"
-                   value="{{ spell['saving_throw'] or '' }}"
-                   data-original="{{ original_spell['saving_throw'] or '' }}"
-                   class="{{ field_cls('saving_throw') }}">
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Résistance à la magie</label>
-            <input type="text" name="spell_resistance"
-                   value="{{ spell['spell_resistance'] or '' }}"
-                   data-original="{{ original_spell['spell_resistance'] or '' }}"
-                   class="{{ field_cls('spell_resistance') }}">
-          </div>
+            {% else %}
+            <input type="text" name="{{ name }}" value="{{ spell[name] or '' }}"
+                   data-original="{{ original_spell[name] or '' }}"
+                   class="field {% if name in active_overrides %}is-changed{% endif %}">
+            {% endif %}
+          </label>
+          {% endfor %}
+          <label class="sm:col-span-2">
+            <span class="label">Description</span>
+            <textarea name="description_fr" rows="10" data-original="{{ original_spell['description_fr'] or '' }}"
+                      class="field resize-y {% if 'description_fr' in active_overrides %}is-changed{% endif %}">
+{{ spell['description_fr'] or '' }}</textarea>
+          </label>
         </div>
 
-        <div>
-          <label class="block text-xs font-medium text-gray-500 mb-1">Description</label>
-          <textarea name="description_fr" rows="8"
-                    data-original="{{ original_spell['description_fr'] | e }}"
-                    class="{{ field_cls('description_fr') }} font-mono resize-y leading-relaxed">{{ spell['description_fr'] | e }}</textarea>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3 pt-1">
-          <button type="button" onclick="saveOverrides()"
-                  class="px-4 py-2 rounded-lg bg-amber-500 text-white text-sm font-medium hover:bg-amber-600 transition-colors">
-            Sauvegarder les corrections
-          </button>
-          <button type="button" onclick="resetOverrides()"
-                  class="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-600 hover:bg-gray-50 transition-colors">
-            Réinitialiser{% if active_overrides %} ({{ active_overrides | length }}){% endif %}
-          </button>
-          <span id="save-status" class="hidden text-sm"></span>
+        <div class="flex flex-wrap items-center gap-2 mt-6">
+          <button type="button" onclick="saveOverrides()" class="btn btn-primary">Sauvegarder les corrections</button>
+          <button type="button" onclick="resetOverrides()" class="btn">Réinitialiser</button>
+          <span id="save-status" class="hidden ml-2 text-sm" role="status"></span>
         </div>
       </form>
-    </div>
+    </details>
   </div>
-
-  <!-- Aperçu de la carte -->
-  <div class="mt-6 bg-white rounded-xl shadow overflow-hidden">
-    <button id="preview-toggle-btn"
-            onclick="togglePreview()"
-            class="w-full flex items-center justify-between px-6 py-4 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-      <span>Aperçu de la carte</span>
-      <span id="preview-arrow" class="text-gray-400 text-xs">▼</span>
-    </button>
-
-    <div id="preview-panel" class="hidden border-t border-gray-100">
-      <div class="px-6 py-5">
-        <!-- Contrôles -->
-        <div class="flex flex-wrap items-center gap-3 mb-5">
-          <label class="text-sm text-gray-600 font-medium">Thème :</label>
-          <select id="card-theme-select" onchange="updateCardPreview()"
-                  class="text-sm border border-gray-300 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400">
-            <option value="sobre">Sobre</option>
-            <option value="parchemin">Parchemin</option>
-          </select>
-          <a id="card-html-link"
-             href="/spells/{{ spell['slug_fr'] }}/card.html?theme=sobre"
-             target="_blank" rel="noopener"
-             class="text-sm text-gray-600 border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors">
-            Plein écran ↗
-          </a>
-          <a id="card-pdf-link"
-             href="/spells/{{ spell['slug_fr'] }}/card.pdf?theme=sobre"
-             target="_blank" rel="noopener"
-             class="text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1.5 transition-colors">
-            Télécharger PDF
-          </a>
-        </div>
-
-        <!-- Iframe centrée -->
-        <div class="flex justify-center bg-gray-50 rounded-xl p-6">
-          <iframe id="card-preview-iframe"
-                  src="/spells/{{ spell['slug_fr'] }}/card.html?theme=sobre"
-                  width="252" height="354"
-                  scrolling="no"
-                  class="rounded-lg shadow-lg border-0"
-                  title="Aperçu de la carte {{ spell['name_fr'] | e }}">
-          </iframe>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Actions -->
-  <div class="mt-4 flex flex-wrap gap-3">
-    <button id="add-to-cart-btn"
-            data-slug="{{ spell['slug_fr'] }}"
-            data-name="{{ spell['name_fr'] }}"
-            data-school="{{ spell['school'] }}"
-            class="px-5 py-2.5 rounded-xl bg-amber-500 text-white font-medium text-sm hover:bg-amber-600 transition-colors">
-      + Ajouter à la planche
-    </button>
-    <a href="/cart"
-       class="px-4 py-2.5 rounded-xl border border-gray-300 text-sm text-gray-600 hover:bg-gray-50 transition-colors">
-      Voir la planche →
-    </a>
-    {% if spell['raw_url'] %}
-    <a href="{{ spell['raw_url'] }}" target="_blank" rel="noopener"
-       class="px-4 py-2.5 rounded-xl border border-gray-300 text-sm text-gray-600 hover:bg-gray-50 transition-colors">
-      Voir sur pathfinder-fr.org ↗
-    </a>
-    {% endif %}
-  </div>
-
 </div>
 
 <script>
 (function () {
   var slug = {{ spell['slug_fr'] | tojson }};
-
-  window.togglePreview = function () {
-    var panel = document.getElementById('preview-panel');
-    var arrow = document.getElementById('preview-arrow');
-    var hidden = panel.classList.toggle('hidden');
-    arrow.textContent = hidden ? '▼' : '▲';
-  };
+  var base = '/spells/' + slug;
 
   window.updateCardPreview = function () {
     var theme = document.getElementById('card-theme-select').value;
-    var base = '/spells/' + slug;
-    var ts = Date.now();
-    document.getElementById('card-preview-iframe').src = base + '/card.html?theme=' + theme + '&t=' + ts;
-    document.getElementById('card-html-link').href   = base + '/card.html?theme=' + theme + '&t=' + ts;
-    document.getElementById('card-pdf-link').href    = base + '/card.pdf?theme='  + theme;
-  };
-
-  window.toggleEdit = function () {
-    var panel = document.getElementById('edit-panel');
-    var arrow = document.getElementById('edit-arrow');
-    var hidden = panel.classList.toggle('hidden');
-    arrow.textContent = hidden ? '▼' : '▲';
+    var html = base + '/card.html?theme=' + theme + '&t=' + Date.now();
+    document.getElementById('card-preview-iframe').src = html;
+    document.getElementById('card-html-link').href = html;
+    document.getElementById('card-pdf-link').href = base + '/card.pdf?theme=' + theme;
   };
 
   window.saveOverrides = function () {
-    var form = document.getElementById('override-form');
+    var fields = document.querySelectorAll('#override-form [data-original]');
     var status = document.getElementById('save-status');
     var overrides = {};
-
-    form.querySelectorAll('[data-original]').forEach(function (el) {
+    fields.forEach(function (el) {
       if (el.value !== el.dataset.original) overrides[el.name] = el.value;
     });
 
-    fetch('/spells/' + slug + '/overrides', {
+    fetch(base + '/overrides', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(overrides),
@@ -344,40 +177,29 @@
     .then(function (r) { return r.json(); })
     .then(function (data) {
       if (!data.ok) throw new Error(data.detail || 'Erreur');
-      form.querySelectorAll('[data-original]').forEach(function (el) {
-        var ov = el.value !== el.dataset.original;
-        el.classList.toggle('border-amber-400', ov);
-        el.classList.toggle('bg-amber-50', ov);
-        el.classList.toggle('border-gray-300', !ov);
+      fields.forEach(function (el) {
+        el.classList.toggle('is-changed', el.value !== el.dataset.original);
       });
-      var ts = Date.now();
-      var theme = document.getElementById('card-theme-select').value;
-      var base = '/spells/' + slug;
-      var iframe = document.getElementById('card-preview-iframe');
-      if (iframe) { iframe.src = base + '/card.html?theme=' + theme + '&t=' + ts; }
-      var htmlLink = document.getElementById('card-html-link');
-      if (htmlLink) { htmlLink.href = base + '/card.html?theme=' + theme + '&t=' + ts; }
-      status.textContent = '✓ Corrections sauvegardées';
-      status.className = 'text-sm text-green-600';
-      status.classList.remove('hidden');
+      updateCardPreview();
+      status.textContent = 'Corrections sauvegardées';
+      status.className = 'ml-2 text-sm text-soft';
       setTimeout(function () { status.classList.add('hidden'); }, 3000);
     })
     .catch(function (err) {
-      status.textContent = '✗ ' + err.message;
-      status.className = 'text-sm text-red-600';
-      status.classList.remove('hidden');
+      status.textContent = err.message;
+      status.className = 'ml-2 text-sm text-danger';
     });
   };
 
   window.resetOverrides = function () {
     if (!confirm('Réinitialiser toutes les corrections pour ce sort ?')) return;
-    fetch('/spells/' + slug + '/overrides', { method: 'DELETE' })
+    fetch(base + '/overrides', { method: 'DELETE' })
       .then(function () { location.reload(); });
   };
 
   window.deleteCustomSpell = function () {
     if (!confirm('Supprimer définitivement ce sort personnalisé ? Cette action est irréversible.')) return;
-    fetch('/spells/' + slug, { method: 'DELETE' })
+    fetch(base, { method: 'DELETE' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (data.ok) { window.location.href = '/spells'; }
