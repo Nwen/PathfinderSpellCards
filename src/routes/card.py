@@ -5,6 +5,7 @@ import json
 import logging
 import math
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse, Response
@@ -67,16 +68,31 @@ def _render_card_html(spell: dict, theme: str = "sobre") -> str:
     )
 
 
+# Seules ressources que le PDF peut charger : les polices des gabarits de carte.
+_PDF_HOSTS = frozenset({"fonts.googleapis.com", "fonts.gstatic.com"})
+
+
 def _html_to_pdf(html: str) -> bytes:
     try:
         from weasyprint import HTML
+        from weasyprint.urls import URLFetcher
     except (ImportError, OSError) as exc:
         raise RuntimeError(
             "WeasyPrint nécessite les bibliothèques système GTK3/Pango "
             "(libgobject-2.0-0). Installez-les ou utilisez Docker. "
             f"Détail : {exc}"
         ) from exc
-    return HTML(string=html).write_pdf()
+
+    class FontsOnly(URLFetcher):
+        """Le texte d'un sort n'est pas échappé : il ne doit atteindre ni les fichiers ni le LAN."""
+
+        def fetch(self, url, headers=None):
+            parts = urlsplit(url)
+            if parts.scheme != "https" or parts.hostname not in _PDF_HOSTS:
+                raise ValueError(f"Ressource refusée dans un PDF : {url[:200]}")
+            return super().fetch(url, headers)
+
+    return HTML(string=html, url_fetcher=FontsOnly(allow_redirects=False)).write_pdf()
 
 
 @router.get("/spells/{slug}/card.html", include_in_schema=False)
