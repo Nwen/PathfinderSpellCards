@@ -196,3 +196,30 @@ class TestCardPDF:
         resp = populated_client.get("/spells/soins-legers/card.pdf")
         assert resp.status_code == 200
         assert resp.content[:4] == b"%PDF"
+
+
+@needs_weasyprint
+class TestCutText:
+    """« suite sur la fiche » : seulement quand la fin du texte n'est pas sur la carte."""
+
+    def _spells(self, patch_db):
+        for name, size in (("Court", 1), ("Long", 80), ("Moyen", 3)):
+            text = "\n\n".join(["Le personnage lance ce sort sur une créature."] * size)
+            patch_db.create_custom_spell({"name_fr": name, "school": "évocation", "description_fr": text})
+        return [_spell_dict(slug) for slug in ("court", "long", "moyen")]
+
+    def test_only_the_card_that_overflows_is_marked(self, patch_db):
+        from src.routes.card import _cut_cards, _layout, _render_card_html
+        from src.routes.cart import _ONE_PER_PAGE, _render_sheet_html
+
+        spells = self._spells(patch_db)
+        assert _cut_cards(_layout(_render_sheet_html(spells), _ONE_PER_PAGE).pages) == {1}
+        assert [bool(_cut_cards(_layout(_render_card_html(s)).pages)) for s in spells] == [False, True, False]
+
+    def test_the_mark_is_in_the_html_of_that_card_only(self, patch_db):
+        from src.routes.cart import _render_sheet_html
+
+        html = _render_sheet_html(self._spells(patch_db), cut={1})
+        assert html.count("suite sur la fiche") == 1
+        assert html.index('id="carte-1"') < html.index("suite sur la fiche") < html.index('id="carte-2"')
+        assert html.count("Paizo Publishing") == 3

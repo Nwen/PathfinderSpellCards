@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from src import db
-from src.routes.card import _description_font_pt, _html_to_pdf, _validate_theme
+from src.routes.card import _cut_cards, _description_font_pt, _html_to_pdf, _layout, _validate_theme
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -44,12 +44,29 @@ def _slugs_from_param(slugs_param: str) -> list[str]:
     return [s.strip() for s in slugs_param.split(",") if s.strip()]
 
 
-def _render_sheet_html(spells: list[dict], theme: str = "sobre") -> str:
+def _render_sheet_html(
+    spells: list[dict], theme: str = "sobre", cut: set[int] | None = None
+) -> str:
     return _templates.env.get_template("card/sheet.html.j2").render(
         spells=spells,
         desc_font_pt=_description_font_pt,
         theme=theme,
+        cut=cut or set(),
     )
+
+
+# Une carte par page au lieu de la grille : la mise en page est deux à quatre fois plus rapide.
+_ONE_PER_PAGE = """
+@page { size: 63mm 88mm !important }
+.sheet { display: block !important; width: 63mm !important; height: auto !important; padding: 0 !important }
+.card { page-break-after: always }
+"""
+
+
+def _sheet_pdf(spells: list[dict], theme: str) -> bytes:
+    """Mesure d'abord quels textes sont coupés, puis fait la planche avec « suite sur la fiche »."""
+    cut = _cut_cards(_layout(_render_sheet_html(spells, theme), _ONE_PER_PAGE).pages)
+    return _html_to_pdf(_render_sheet_html(spells, theme, cut))
 
 
 @router.get("/cart", response_class=HTMLResponse)
@@ -94,10 +111,9 @@ async def spell_sheet_pdf(slugs: str = Query(default=""), theme: str = Query("so
     if not spells:
         return JSONResponse(status_code=404, content={"error": "Aucun sort trouvé"})
     validated = _validate_theme(theme)
-    html = _render_sheet_html(spells, theme=validated)
     try:
         async with _one_sheet_at_a_time:
-            pdf = await asyncio.to_thread(_html_to_pdf, html)
+            pdf = await asyncio.to_thread(_sheet_pdf, spells, validated)
     except RuntimeError as exc:
         return JSONResponse(
             status_code=503,

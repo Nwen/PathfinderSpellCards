@@ -85,6 +85,18 @@ class TestSpellList:
         assert "Souhait" in resp.text
         assert "Boule de feu" not in resp.text
 
+    @pytest.mark.parametrize("q", ["soins légers", "SOINS LEGERS", "légers", "leg"])
+    def test_search_ignores_accents_and_case(self, populated_client, q):
+        text = populated_client.get("/spells", params={"q": q}).text
+        assert "Soins légers" in text
+        assert "Boule de feu" not in text
+
+    def test_accented_names_are_sorted_with_the_others(self, patch_db):
+        for name in ("Zone de vérité", "Éclair", "Fatigue", "Cœur de pierre", "Coup au but"):
+            patch_db.create_custom_spell({"name_fr": name, "school": "évocation"})
+        names = [row["name_fr"] for row in patch_db.list_spells()[0]]
+        assert names == ["Cœur de pierre", "Coup au but", "Éclair", "Fatigue", "Zone de vérité"]
+
     def test_back_button_reloads_the_page(self, populated_client):
         """Sans ce réglage, « retour » perd les filtres, puis l'en-tête au-delà de dix pages."""
         text = populated_client.get("/spells").text

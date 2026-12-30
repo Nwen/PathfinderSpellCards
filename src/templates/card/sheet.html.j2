@@ -171,6 +171,20 @@ html, body {
 .description .wiki-table td, .description .wiki-table th { border: 0.2pt solid var(--border); padding: 0.3mm 0.8mm; vertical-align: top; }
 .description .wiki-table th { font-weight: bold; background: rgba(0,0,0,0.06); }
 
+/* ── Carte trop pleine : voir _cut_cards (src/routes/card.py) ─ */
+/* Le bas est posé sur le texte, et placé avant lui : après un texte trop long, WeasyPrint le perd. */
+.cut { position: relative; }
+.cut .description { flex: none; }
+.cut .bottom { position: absolute; left: 0; right: 0; bottom: -0.4mm; z-index: 1; padding-bottom: 0.4mm; background: var(--card-bg); }
+
+.suite {
+  padding: 0.4mm 2mm 0.5mm;
+  font-size: 5pt;
+  font-weight: 600;
+  text-align: right;
+  color: var(--meta-label);
+}
+
 /* ── Pied de page OGL ────────────────────────────────────── */
 .footer {
   flex-shrink: 0;
@@ -184,12 +198,20 @@ html, body {
 </style>
 </head>
 <body>
+{% macro footer(carte) %}
+<div class="footer" id="pied-{{ carte }}">
+  Pathfinder RPG &copy; Paizo Publishing, LLC &bull;
+  données CC-BY-SA <em>pathfinder-fr.org</em>
+</div>
+{% endmacro %}
 
 {% for sheet_spells in spells | batch(9) %}
+{% set feuille = loop.index0 %}
 <div class="sheet">
   {% for spell in sheet_spells %}
   {% set color = spell['school'] | school_color %}
-  <div class="card">
+  {% set carte = feuille * 9 + loop.index0 %}
+  <div class="card{% if carte in cut %} cut{% endif %}" id="carte-{{ carte }}">
     <div class="color-bar" style="background-color: {{ color }};"></div>
 
     <div class="header-full">
@@ -224,14 +246,15 @@ html, body {
       {% endfor %}
     </div>
 
+    {% if carte in cut %}
+    <div class="bottom"><div class="suite">… suite sur la fiche</div>{{ footer(carte) }}</div>
+    {% endif %}
     <div class="description" style="font-size: {{ desc_font_pt(spell.get('description_fr', '')) }};">
       {{ spell.get('description_fr', '') | replace('\n\n', '<br><br>') | replace('\n', ' ') | safe }}
+      <div id="fin-{{ carte }}"></div>
     </div>
 
-    <div class="footer">
-      Pathfinder RPG &copy; Paizo Publishing, LLC &bull;
-      données CC-BY-SA <em>pathfinder-fr.org</em>
-    </div>
+    {% if carte not in cut %}{{ footer(carte) }}{% endif %}
   </div>
   {% endfor %}
 </div>

@@ -191,12 +191,19 @@ def _db_path() -> Path:
     return Path(raw)
 
 
+def _plain(text: str) -> str:
+    """Texte sans accents ni majuscules, pour chercher et trier : « Éclair » → « eclair »."""
+    text = text.casefold().replace("œ", "oe").replace("æ", "ae").replace("’", "'")
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
+
+
 @contextmanager
 def get_conn() -> Iterator[sqlite3.Connection]:
     path = _db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.create_function("plain", 1, _plain, deterministic=True)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     try:
@@ -325,8 +332,8 @@ def list_spells(
         params.append(school)
 
     if q and q.strip():
-        conditions.append("name_fr LIKE ?")
-        params.append(f"%{q.strip()}%")
+        conditions.append("instr(plain(name_fr), ?) > 0")
+        params.append(_plain(q.strip()))
 
     where = " AND ".join(conditions)
     offset = (page - 1) * per_page
@@ -343,7 +350,7 @@ def list_spells(
                    duration, is_ogl, is_custom, source
             FROM spells
             WHERE {where}
-            ORDER BY name_fr COLLATE NOCASE
+            ORDER BY plain(name_fr)
             LIMIT ? OFFSET ?
             """,
             params + [per_page, offset],
